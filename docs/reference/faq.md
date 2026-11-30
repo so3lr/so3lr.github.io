@@ -161,8 +161,9 @@
 ??? question "My dataset only has energies and forces. Can I fine-tune?"
     Yes, but with `--strategy full` alone the forces improve while
     electrostatics and dispersion silently degrade. Anchor the long-range
-    predictions with `training.long_range_anchor_weights`, or keep them
-    exactly with `--strategy readout_only` and a residual readout. See
+    predictions with `training.long_range_anchor_weights` (with
+    `--strategy full` or `--strategy lora`), or keep them exactly with
+    `--strategy readout_only` and a residual readout. See
     [Fine-tuning](../training/finetuning.md#choosing-a-strategy).
 
 ??? question "How do I check a fine-tune didn't break anything?"

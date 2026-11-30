@@ -46,7 +46,7 @@ so3lr nvt --input geometry.xyz --model ./so3lr_finetuned
 
 ## Choosing a strategy
 
-On data with energies and forces only, use one of three recipes. Such labels
+On data with energies and forces only, use one of four recipes. Such labels
 cannot tell short-range from long-range energy, so `--strategy full` on its own
 lets the predicted charges, polarizabilities and C6 coefficients drift. The
 recipes keep them. They are also described at the top of
@@ -57,6 +57,7 @@ recipes keep them. They are also described at the top of
 | Anchors (most accurate) | `full` + `training.long_range_anchor_weights` | Kept close to the starting model's on every batch |
 | Exact long range | `readout_only` + a residual energy readout | Identical to the starting model's |
 | Pseudo-labels | `full` + the starting model's predictions as labels | Kept close, as with anchors |
+| LoRA + anchors | `lora` + `training.long_range_anchor_weights` | Kept closer than with anchors alone (see [LoRA](#lora)) |
 
 **Anchors.** A frozen copy of the starting model predicts the charges and
 ratios of every training and validation batch, and the fine-tuned model is
@@ -120,6 +121,7 @@ non-covalent complexes.
 | `readout_only` | The energy readout + the residual readout | Energy/force-only data, when the long-range terms must not change. |
 | `last_layer_and_final_mlp` | Last message-passing layer + all of `observables_0`, partial charges included | Small datasets with dipole labels, or when `full` overfits. |
 | `ll_fmlp` | Last message-passing layer + the energy readout only | Small datasets, when `full` overfits. |
+| `lora` | Low-rank updates of the message-passing layers + the energy readout | Energy/force-only data with anchors, when dipoles must stay close to the starting model's. See [LoRA](#lora). |
 
 ### All strategies
 
@@ -151,13 +153,65 @@ parameters.
 | `ll_fmlp` | Last message-passing layer + the energy readout inside `observables_0` |
 | `ll_obs_023` | Last message-passing layer + `observables_0`, `_2` and `_3` |
 | `readout_only` | The energy readout and the residual readout (`observables_0/energy_residual*`) inside `observables_0` |
+| `lora` | Low-rank updates of every message-passing matrix + the energy readout and the residual readout (see [LoRA](#lora)) |
 
 Every strategy that trains the whole `observables_0` also trains the
 partial-charge network. Every strategy that trains a message-passing layer
 changes the features the long-range heads read.
 Only `final_mlp` and `readout_only` leave the long-range terms exactly as they
 were. On energy/force-only data, use one of the
-[three recipes](#choosing-a-strategy).
+[four recipes](#choosing-a-strategy).
+
+### LoRA
+
+!!! note "Added after v0.2.0"
+    `--strategy lora` is on `main` and not in the v0.2.0 release: install
+    from a checkout ([Install with uv](../installation.md#install-with-uv)).
+
+`--strategy lora` trains a low-rank update of every matrix in the
+message-passing layers (each Dense kernel and attention matrix): the matrix
+becomes W₀ + (alpha / rank) · A B, where W₀ stays frozen and only A and B train.
+The energy readout, and the residual readout if you add one, train in full.
+The embeddings and the long-range heads stay frozen, but they read the adapted
+features, so on energy/force-only data add the anchors of the
+[first recipe](#choosing-a-strategy):
+
+```yaml
+training:
+  lora:
+    rank: 8     # default
+    alpha: 16   # default 2 * rank
+  long_range_anchor_weights:
+    partial_charges: 1.0
+    a0_ratios: 1.0
+    c6_ratios: 1.0
+```
+
+```shell
+so3lr finetune --datafile dataset.xyz --workdir so3lr_lora \
+    --config custom_finetune.yaml --strategy lora \
+    --num-train 1000 --num-valid 100
+```
+
+In our tests (`so3lr-tauri-m-2606` on 100,000 structures with energies and
+forces; three seeds each), LoRA with anchors gave the same force error as
+full fine-tuning with anchors and kept the charges, ratios and dipoles closer
+to the starting model. On one of two dipole sets of molecules unlike the
+training data, the dipoles degraded on average less than half as much (on the
+other, slightly less), but small non-covalent dimers came out 0.25–0.4
+kcal/mol worse on average. Without anchors, LoRA alone moved the C6
+ratios by 2 % on average, where `--strategy full` moved them by 62 %.
+
+B starts at zero, so training starts from exactly the starting model. Every
+matrix LoRA changes acts on rotation-invariant inputs, so the fine-tuned model
+stays exactly equivariant. On `so3lr-tauri-m-2606`, rank 8 trains 77,856 factor
+parameters (rank 32: 308,832) besides the energy readout.
+
+Saved checkpoints hold the merged weights, so the workdir is an ordinary model
+that `eval`, MD, the calculators and a further fine-tune load unchanged. The
+factors are saved beside them and are read only when the run resumes in the
+same `--workdir`; a resume with another `--model`, rank or alpha is refused. `<workdir>/fine_tuning.json` records the rank and alpha.
+LoRA needs ASE or NPZ data; with a TFDS dataset it is refused.
 
 ## Custom configuration
 

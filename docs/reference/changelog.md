@@ -41,6 +41,15 @@ from the s/m/l family (see [Legacy SO3LR model](../models.md#legacy-so3lr-model)
 
 ## Package
 
+### Unreleased — on `main` { #unreleased }
+
+#### Added
+
+- `so3lr finetune --strategy lora` (`training.lora: {rank, alpha}`): low-rank
+  updates of the message-passing layers with the energy readout trained in
+  full. Checkpoints hold the merged weights, so the result loads as any other
+  model. See [LoRA](../training/finetuning.md#lora).
+
 ### 0.2.0 — 2026-11-24 { #v0-2-0 }
 
 The [v0.2.0 release](https://github.com/general-molecular-simulations/so3lr/releases/tag/v0.2.0),

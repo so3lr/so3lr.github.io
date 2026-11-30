@@ -52,7 +52,7 @@ read it first.
 
 ## Training
 
-- [Fine-tuning](https://so3lr.github.io/training/finetuning.md): strategies, and how to keep the long-range terms intact on energy/force-only data (anchors, `readout_only`, pseudo-labels); periodic data.
+- [Fine-tuning](https://so3lr.github.io/training/finetuning.md): strategies, and how to keep the long-range terms intact on energy/force-only data (anchors, `readout_only`, pseudo-labels, LoRA + anchors); periodic data.
 - [Training from scratch](https://so3lr.github.io/training/from-scratch.md): config, multiple datasets, robust loss, k-space, multiple GPUs, checkpoints, opt-in W&B logging.
 
 ## Reference
