@@ -10,7 +10,7 @@ number of threads.
     The CPU engine is on `main` and not in the v0.2.0 release: install
     from a checkout ([Install with uv](../installation.md#install-with-uv)).
 
-Use it on machines without a GPU. On one node with two 48-core sockets, `so3lr-tauri-m` runs
+Use it on machines without a GPU. On one CPU node, `so3lr-tauri-m` runs
 1,536 atoms of water 63× faster than `--engine standard`, and takes 2.6 to 1.4 µs per atom and
 MD step from 12,288 to 1.5 million atoms.
 
@@ -83,8 +83,8 @@ engine.
 ## Performance
 
 Liquid water, `so3lr nvt --engine cpu` with the command line's defaults (`float32` model with a
-`float64` MD state, PME electrostatics and dispersion at 10 Å), on one node with two 48-core
-sockets (two NUMA nodes each), µs per atom and MD step:
+`float64` MD state, PME electrostatics and dispersion at 10 Å), on one CPU node, µs per atom
+and MD step:
 
 | atoms | `so3lr-tauri-s` | `so3lr-tauri-m` | `so3lr-tauri-l` |
 |---:|---:|---:|---:|
