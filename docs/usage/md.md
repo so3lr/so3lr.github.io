@@ -136,8 +136,7 @@ three engines, which compute the same energy and forces:
   water (12,288 and 41,472 atoms) 5.6–7.2× faster than the neighbour-list
   engine on its Pallas kernels, and 12–18× faster on its CUDA kernels. With
   40 GB of GPU memory, as on an A100, the Pallas kernels run systems of 2.7
-  million atoms. The CUDA kernels run up to 16 million atoms on one GPU with
-  enough memory.
+  million atoms.
 - **standard**: the jax-md neighbour-list potential, which runs every setting on
   any JAX backend.
 - **cpu**: the [CPU engine](cpu-engine.md), hand-written C++ kernels behind the
@@ -231,10 +230,6 @@ line's defaults), the CUDA kernels' speed-up over the Pallas kernels:
 
 With both in `strict` [precision](#kernel-precision), as `nve` runs, the
 speed-up was 1.7–2.0×.
-
-In chunks of rows, the CUDA kernels ran MD of water with PME up to 16 million
-atoms with `so3lr-tauri-s/m` and 9 million with `-l` on one GPU with more than
-100 GB of memory.
 
 The log names the kernels, their [precision](#kernel-precision) and how they
 hold the per-pair data, `per-pair data kept` or `chunks of N rows`, followed by
