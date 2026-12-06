@@ -112,7 +112,7 @@ If both an alias and its canonical key are given, the canonical key wins.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `engine` | `auto` | `auto` / `flash` / `standard`. See [MD engines](md.md#md-engines). |
+| `engine` | `auto` | `auto` / `flash` / `standard` / `cpu`. See [MD engines](md.md#md-engines). |
 | `flash_mode` | `auto` | `auto` / `fast` / `default` / `lean` / `leanest` / `minimal`. |
 | `flash_devices` | `1` | Number of GPUs on one node to run flash on. |
 | `flash_kernels` | `auto` | `auto` / `pallas` / `cuda`. See [CUDA kernels](md.md#cuda-kernels). |

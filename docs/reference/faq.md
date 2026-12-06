@@ -80,6 +80,11 @@
     reason if it cannot run. See
     [Molecular dynamics](../usage/md.md).
 
+??? question "How do I run MD without a GPU?"
+    Use `--engine cpu`, the [CPU engine](../usage/cpu-engine.md). It is
+    usually much faster than the neighbour-list engine on a CPU, but
+    `--engine auto` does not pick it, so ask for it.
+
 ??? question "Can one simulation use several GPUs?"
     On the flash engine, yes: `--flash-devices N` splits one simulation across
     N GPUs of a single node. See

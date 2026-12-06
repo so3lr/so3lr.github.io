@@ -105,7 +105,8 @@ flash runs (see
 [When flash runs](../usage/md.md#when-flash-runs)). Anything else raises an
 error that names the reason; `So3lrCalculator` takes any structure. Charge
 and spin come from `atoms.info`, as for `So3lrCalculator`. There is no
-stress.
+stress. Its kernels run in the `strict`
+[kernel precision](../usage/md.md#kernel-precision).
 
 ## `So3lrEngine`
 
@@ -130,7 +131,7 @@ engine = So3lrEngine(
     kspace_dispersion=None,                    # None | 'ewald' | 'pme'
     kspace_dispersion_smearing=None,           # None -> 2.0 Å
     kspace_dispersion_spacing=None,            # None -> 3.0 Å
-    engine="auto",                             # 'auto' | 'flash' | 'standard'
+    engine="auto",                             # 'auto' | 'flash' | 'standard' | 'cpu'
     skin=0.0,                                  # neighbour-list skin, Å
     matmul_precision="highest",
 )
@@ -160,6 +161,11 @@ GPU, a setting it declines) or does not import, it is skipped without a
 message; check the `backend` attribute. Where flash fails while running, the
 engine warns and stops using it for good. `"flash"` raises an error where flash
 cannot run, and `"standard"` never uses flash, as `--engine` does for the CLI.
+`"cpu"` runs every call on the [CPU engine](../usage/cpu-engine.md) and raises
+an error where it cannot run: it takes orthorhombic boxes at least twice the
+larger cutoff across, or no box without k-space, with the long range in real
+space or PME. Build it before anything else in the process computes with JAX,
+and set `JAX_PLATFORMS=cpu` on a machine with a GPU.
 The `backend` attribute names the backend of the last call. Under a barostat,
 flash is laid out once more with NPT's margin when the box first moves, so
 later boxes within a few per cent compile nothing; a new PME mesh still
@@ -171,7 +177,7 @@ compiles.
 | `kspace_electrostatics` | `ewald`, `pme` or `p3m`; `None` keeps electrostatics in real space up to `lr_cutoff`. Smearing and spacing default to 4.0 Å and 2.0 Å. |
 | `kspace_dispersion` | `pme` or `ewald`; `None` keeps dispersion in real space up to `lr_cutoff`. Smearing and spacing default to 2.0 Å and 3.0 Å. |
 | `kspace_*_smearing`, `kspace_*_spacing` | Only with the matching k-space method; given alone they raise an error. |
-| `engine` | `auto`, `flash` or `standard`, as above. Flash takes PME only, so Ewald and P3M run on the other two backends. |
+| `engine` | `auto`, `flash`, `standard` or `cpu`, as above. Flash and the CPU engine take PME only, so Ewald and P3M run on the other two backends. |
 | `skin` | Neighbour-list skin, Å. The lists are updated at every call either way. |
 | `matmul_precision` | What the model's matrix products run in; `"highest"` is full float32. |
 

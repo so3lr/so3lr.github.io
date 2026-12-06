@@ -7,7 +7,8 @@
 > inside the Python package. Simulations run through JAX on CPU or GPU, driven
 > by a `so3lr` command-line tool, an ASE calculator, or a plain JAX potential
 > function. MD runs on the "flash" engine (Pallas or CUDA GPU kernels) wherever it
-> applies, and on a JAX-MD neighbour-list engine otherwise.
+> applies, and on a JAX-MD neighbour-list engine otherwise; `--engine cpu`
+> asks for a C++ CPU engine on machines without a GPU.
 
 Key facts an agent is likely to get wrong, because they differ from other
 MD codes: pressure is in bar; timesteps are in femtoseconds and should be
@@ -37,7 +38,8 @@ read it first.
 - [Command line](https://so3lr.github.io/usage/cli.md): every command and flag, the long-range defaults, `so3lr resume`, exit codes, log file contents, SLURM and GPU environment variables.
 - [Guided setup and monitoring](https://so3lr.github.io/usage/terminal-ui.md): `so3lr start` (also `--input ... --print` without prompts), run folders and `run.sh`, the live display, run journals, `so3lr show` (`--json` for scripts).
 - [Settings file](https://so3lr.github.io/usage/settings.md): every YAML key with defaults. Features with no command-line flag are set only here.
-- [Molecular dynamics](https://so3lr.github.io/usage/md.md): ensembles, the flash and neighbour-list engines, the box-size rule, trajectory files, restarts, frozen atoms, trajectory subsetting, stability monitoring.
+- [Molecular dynamics](https://so3lr.github.io/usage/md.md): ensembles, the flash and neighbour-list engines, flash's CUDA kernels and kernel precision (`fast` for thermostatted MD, `strict` otherwise), the box-size rule, trajectory files, restarts, frozen atoms, trajectory subsetting, stability monitoring.
+- [CPU engine](https://so3lr.github.io/usage/cpu-engine.md): `--engine cpu` and `So3lrEngine(engine="cpu")` for MD and optimization without a GPU (never picked by `--engine auto`), what it runs, threads, environment variables.
 - [ASE calculator](https://so3lr.github.io/usage/ase.md): the Python interface, `So3lrCalculator`.
 - [Dataset evaluation](https://so3lr.github.io/usage/evaluation.md): `so3lr eval`, metrics and prediction output.
 

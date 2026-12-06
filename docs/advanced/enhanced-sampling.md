@@ -155,7 +155,8 @@ With `engine: auto` on a GPU, enhanced sampling runs on the
 Otherwise it runs on the neighbour-list engine, and `engine: flash` stops with
 the reason. The two engines compute the same forces up to rounding, so their
 trajectories drift apart over time, as runs on two different GPUs do. Set
-`engine: standard` to reproduce a run made on the neighbour-list engine.
+`engine: standard` to reproduce a run made on the neighbour-list engine. The
+[CPU engine](../usage/cpu-engine.md) runs no enhanced sampling.
 Checkpoints and `.pkl` files continue on either engine.
 
 ## Configuration
