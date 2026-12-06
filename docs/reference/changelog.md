@@ -41,6 +41,38 @@ from the s/m/l family (see [Legacy SO3LR model](../models.md#legacy-so3lr-model)
 
 ## Package
 
+### Unreleased — on `main` { #unreleased }
+
+#### Added
+
+- The [CPU engine](../usage/cpu-engine.md): `--engine cpu` for `so3lr nve`, `nvt`, `nvt-langevin`,
+  `npt` and `opt`, and `So3lrEngine(..., engine="cpu")`, on hand-written C++/OpenMP kernels for
+  machines without a GPU. `--engine auto` does not pick it. Without a GPU, its log says when
+  `--engine cpu` could run the request.
+- Flash's [kernel precision](../usage/md.md#kernel-precision): `strict` (TF32×3 matrix
+  products) or `fast` (half-precision tensor cores for the attention).
+  `SO3LR_FLASH_PRECISION`, `SO3LR_CUDA_PRECISION` and `SO3LR_PALLAS_PRECISION` override the
+  defaults.
+
+#### Changed
+
+- `nvt`, `nvt-langevin` and `npt` run flash's kernels in `fast` precision. `nve`, `opt`, `eval`,
+  `tune-ewald`, `FlashCalculator` and `float64` runs keep `strict`.
+- Faster flash. On NVIDIA GPUs, layer 0's attention runs on element-pair tables (up to 16
+  elements, with the same results), and the CUDA and Pallas kernels were reworked. MD of water
+  with `so3lr nvt` ran 1.5–2.8× faster than in v0.2.0 on the CUDA kernels and 2.0–3.3× faster on
+  the Pallas kernels (`so3lr-tauri-s/m/l`, 12,288 and 98,304 atoms). In `strict` precision, as
+  `nve` runs, the CUDA kernels were 1.3–2.0× faster than in v0.2.0.
+- In flash's jitted memory modes, NPT runs a cycle's steps in one jitted loop, as NVE and NVT do.
+- Flash's results repeat to float32 rounding, no longer bit for bit, since several kernels sum
+  with atomic additions.
+
+#### Fixed
+
+- `a0_ratios` in `loss_weights` (the ratio key of the Tauri models) no longer raises
+  `KeyError: 'a0_ratios'` in training and fine-tuning. Giving both `a0_ratios` and
+  `hirshfeld_ratios` is an error, since they name the same label.
+
 ### 0.2.0 — 2026-11-24 { #v0-2-0 }
 
 The [v0.2.0 release](https://github.com/general-molecular-simulations/so3lr/releases/tag/v0.2.0),

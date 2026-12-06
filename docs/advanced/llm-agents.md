@@ -70,7 +70,8 @@ ON BY DEFAULT (do not try to "enable" these)
   SEPARATE <output-stem>_opt.xyz; the trajectory holds MD frames only.
 - The flash MD engine (--engine auto), wherever it can compute what
   the settings ask for; otherwise the neighbour-list engine. The log's
-  "Engine:" line says which ran and why.
+  "Engine:" line says which ran and why. auto never picks the CPU
+  engine: on a machine without a GPU, ask for it with --engine cpu.
 - The energy-drift watchdog (a warning, not an abort).
 - Adaptive robust loss, when training from scratch.
 

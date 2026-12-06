@@ -26,7 +26,8 @@ MD cost on the flash engine for periodic liquid water (NVT, PME), from the
 [SO3LR Tauri preprint](https://doi.org/10.48550/arXiv.2611.06237) (Computational
 Performance and Table S25; ns/day at a 1 fs timestep). The A100 numbers were
 measured before the [CUDA kernels](usage/md.md#cuda-kernels), which are faster
-on that GPU. On the MI355X, flash needs
+on that GPU. On the CUDA kernels of the current release, `-s` takes 0.66–0.77 and `-l`
+2.0–2.8 times `-m`'s time per MD step (12,288 to 98,304 atoms of water). On the MI355X, flash needs
 `XLA_FLAGS="--xla_gpu_enable_command_buffer="` (see
 [When flash runs](usage/md.md#when-flash-runs)). The legacy `so3lr`
 (530k parameters) costs the same as `-m`. Test-set errors are given per subset

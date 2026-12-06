@@ -128,33 +128,36 @@ Both couplings run on either [engine](#md-engines).
 ## MD engines
 
 `so3lr nve`, `nvt`, `nvt-langevin` and `npt` (and `so3lr --settings`) run one of
-two engines, which compute the same energy and forces:
+three engines, which compute the same energy and forces:
 
-- **flash**: fused GPU kernels written in JAX Pallas. On one A100 (40 GB) with
-  `so3lr-tauri-m`, the Pallas kernels are 3.7–4.0× faster than the
-  neighbour-list engine and run systems of up to 2.7 million atoms (9.0 million
-  with the lowest-memory mode, `--flash-mode minimal`, and 84 million on one
-  AMD MI355X with 288 GB). On an NVIDIA GPU of compute capability 8.0 or newer,
-  flash runs on [CUDA kernels](#cuda-kernels) where they fit: 1.65–3.3× the
-  speed of the Pallas kernels in the measurements, and up to 16 million atoms
-  on one GPU with enough memory (well beyond an A100's 40 GB).
+- **flash**: fused GPU kernels written in JAX Pallas, with
+  [CUDA kernels](#cuda-kernels) in their place on an NVIDIA GPU of compute
+  capability 8.0 or newer. With `so3lr-tauri-m` on one GPU, flash ran MD of
+  water (12,288 and 41,472 atoms) 5.6–7.2× faster than the neighbour-list
+  engine on its Pallas kernels, and 12–18× faster on its CUDA kernels. With
+  40 GB of GPU memory, as on an A100, the Pallas kernels run systems of 2.7
+  million atoms. The CUDA kernels run up to 16 million atoms on one GPU with
+  enough memory.
 - **standard**: the jax-md neighbour-list potential, which runs every setting on
   any JAX backend.
+- **cpu**: the [CPU engine](cpu-engine.md), hand-written C++ kernels behind the
+  same driver as flash, for machines without a GPU.
 
 With `--engine auto` (the default), SO3LR runs flash whenever it supports the
-other settings, and the neighbour-list engine otherwise. The log names the
-engine and the reason:
+other settings, and the neighbour-list engine otherwise. It never picks the CPU
+engine. The log names the engine and the reason:
 
 ```text
 Engine: flash (auto)
 Engine: neighbour-list potential (flash cannot: it has no observables)
 Engine: neighbour-list potential (--engine standard)
+Engine: CPU (--engine cpu)
 ```
 
-`--engine flash` or `--engine standard` forces one of the two. Forcing flash on
-a run it cannot do raises an error instead of falling back. Under `auto`,
-SO3LR also falls back when flash fails to start, for example with too little
-memory.
+`--engine flash`, `standard` or `cpu` forces one of them. Forcing flash or the
+CPU engine on a run it cannot do raises an error instead of falling back. Under
+`auto`, SO3LR also falls back when flash fails to start, for example with too
+little memory.
 
 ### When flash runs
 
@@ -186,13 +189,14 @@ export XLA_FLAGS="--xla_gpu_enable_command_buffer="
 
 | Flag | Settings key | Default | Meaning |
 |---|---|---|---|
-| `--engine` | `engine` | `auto` | `auto`, `flash` or `standard`. |
+| `--engine` | `engine` | `auto` | `auto`, `flash`, `standard` or `cpu`. |
 | `--flash-mode` | `flash_mode` | `auto` | Memory/recomputation trade-off: `fast`, `default`, `lean`, `leanest` or `minimal`; `auto` picks the fastest that fits. |
 | `--flash-devices` | `flash_devices` | `1` | Run on this many GPUs of one node. |
 | `--flash-kernels` | `flash_kernels` | `auto` | `auto`, `pallas` or `cuda`. See [CUDA kernels](#cuda-kernels). |
 
-`--flash-devices N` speeds up a system that fits on one GPU (3.2–4.0× on 4
-A100s). `CUDA_VISIBLE_DEVICES` selects the GPUs. Several GPUs
+`--flash-devices N` speeds up a system that fits on one GPU (2.2–2.7× on 4
+GPUs, for 98,304 to 1.5 million atoms of water with `so3lr-tauri-m`).
+`CUDA_VISIBLE_DEVICES` selects the GPUs. Several GPUs
 always run the `fast` memory mode. SO3LR raises `XLA_PYTHON_CLIENT_MEM_FRACTION`
 when flash may run (see [environment variables](cli.md#environment-variables)).
 
@@ -200,43 +204,45 @@ when flash may run (see [environment variables](cli.md#environment-variables)).
 
 On an NVIDIA GPU of compute capability 8.0 or newer, flash runs
 `so3lr-tauri-s/m/l` and `so3lr` in `float32` or `mixed` precision on CUDA
-kernels in place of the Pallas ones, at float32-level accuracy, with every sum
-in a fixed order. The attention kernels take the largest tiles that fit the
-GPU's shared memory per block. Every model fits at 163 KiB per block (as on
-the A100) or more (227 KiB on the H100 and H200). At 99 KiB per block,
-`so3lr-tauri-s/m` and `so3lr` fit, but `so3lr-tauri-l` does not and runs on
-the Pallas kernels.
+kernels in place of the Pallas ones. The attention kernels take the largest
+tiles that fit the GPU's shared memory per block. Every model fits at 163 KiB
+per block (as on the A100) or more (227 KiB on the H100 and H200). At 99 KiB
+per block, `so3lr-tauri-s/m` and `so3lr` fit, but `so3lr-tauri-l` does not and
+runs on the Pallas kernels.
 
 With `--flash-mode auto`, the kernels run in the `fast` or the `default`
 (staged) memory mode. Where every layer's per-pair data fits in memory, they
 keep it from the forward pass for the backward. Where it does not, they make
-it again a chunk of rows at a time, which costs 1.2–1.3× per atom and needs
-about the memory of the Pallas kernels' `fast` mode. Flash takes the first of
+it again a chunk of rows at a time, which costs 1.5–1.6× per atom and needs
+less than half the memory of keeping it. Flash takes the first of
 these that fits: the per-pair data kept, then chunks in `fast`, then chunks in
 `default`. Where none fits, it runs the Pallas kernels, whose leaner modes
 reach further. Several GPUs and
 [`FlashDomains`](../reference/api.md#flashdomains) use the CUDA kernels too.
 
-Speed-ups over the Pallas kernels on the same GPU, as measured:
+MD of water on one GPU with 227 KiB per block (`so3lr nvt` with the command
+line's defaults), the CUDA kernels' speed-up over the Pallas kernels:
 
-| Shared memory per block | Measurement | Speed-up |
-|---|---|---|
-| 227 KiB | `so3lr-tauri-m` force call, 12k–200k atoms | 3.3× |
-| 227 KiB | `so3lr-tauri-l` force call, 12k–55k atoms | 2.7–3.0× |
-| 163 KiB | `so3lr-tauri-m` force call, 55k–1.1 million atoms | 2.0× |
-| 163 KiB | `so3lr-tauri-l` force call, 55k / 331k atoms | 2.1× / 1.65× |
+| Model | 12,288 atoms | 98,304 atoms | 1.5 million atoms |
+|---|---|---|---|
+| `so3lr-tauri-s` | 1.9× | 2.6× | 4.4× |
+| `so3lr-tauri-m` | 2.0× | 2.7× | 3.1× (in chunks) |
+| `so3lr-tauri-l` | 2.4× | 2.5× | 3.7× (in chunks) |
 
-In chunks of rows, MD of water with PME ran on the CUDA kernels up to
-16 million atoms with `so3lr-tauri-s/m` and 9 million with `-l` on one
-compute-capability-9.0 GPU with more than 100 GB of memory, at
-2.5–2.7× (s, m) and 2.2–2.8× (l) the speed of the Pallas kernels.
+With both in `strict` [precision](#kernel-precision), as `nve` runs, the
+speed-up was 1.7–2.0×.
 
-The log names the kernels and how they hold the per-pair data, `per-pair data
-kept` or `chunks of N rows`, followed by the memory mode:
+In chunks of rows, the CUDA kernels ran MD of water with PME up to 16 million
+atoms with `so3lr-tauri-s/m` and 9 million with `-l` on one GPU with more than
+100 GB of memory.
+
+The log names the kernels, their [precision](#kernel-precision) and how they
+hold the per-pair data, `per-pair data kept` or `chunks of N rows`, followed by
+the memory mode:
 
 ```text
-Flash: CUDA kernels (TF32 x3 attention, gather-only messages and gradients; per-pair data kept; ~136 KiB/atom)
-Flash: 55296 atoms, memory mode fast (jitted), ~136.0 KiB/atom at peak
+Flash: CUDA kernels (fast; per-pair data kept; ~80 KiB/atom)
+Flash: 98304 atoms, memory mode fast (jitted), kernel precision fast, ~80.3 KiB/atom at peak
 ```
 
 Without the `Flash: CUDA kernels (...)` line, the run is on the Pallas
@@ -260,6 +266,32 @@ A build that fails logs a warning, `Flash: CUDA kernels not built (...); Pallas
 kernels`.
 
 `--flash-kernels cuda` raises instead, and `pallas` never uses the CUDA kernels.
+
+### Kernel precision
+
+In `float32` and `mixed` runs, flash's kernels (CUDA and Pallas) take one of
+two precisions. This is separate from the memory modes of `--flash-mode`, one
+of which is also called `fast`.
+
+| Precision | Matrix products | Default for |
+|---|---|---|
+| `strict` | TF32×3, float32 accuracy | `nve`, `opt`, `eval`, `tune-ewald`, `FlashCalculator`, and every `float64` run |
+| `fast` | Half-precision (FP16) tensor cores for the attention, with float32 queries, keys, values and pair terms; TF32×3 elsewhere | `nvt`, `nvt-langevin` and `npt` |
+
+On the CUDA kernels, `fast` MD steps were 1.1–1.5× faster than `strict`
+(water, as above; the most for `so3lr-tauri-l`). On the Pallas kernels, the two
+ran at the same speed, within 6 %. In the
+tests of this change, on a charged, solvated peptide with NaCl, `fast` energies
+stayed within 0.11 meV/atom of `float64` and forces within 2.2×10⁻³ eV/Å (rms),
+against 0.0013 meV/atom and 4×10⁻⁵ eV/Å for `strict`. Over 1 ns of NVE water at
+0.5 fs, `fast` on the CUDA kernels drifted by 0.11–0.17 meV/atom/ns, and
+`strict` by at most 0.004.
+
+`SO3LR_FLASH_PRECISION=fast` or `strict` sets the precision of both kernel
+families, and `SO3LR_CUDA_PRECISION` or `SO3LR_PALLAS_PRECISION` that of one,
+for example `SO3LR_FLASH_PRECISION=strict` for `nvt` with the tightest forces.
+In either precision, repeated runs agree to float32 rounding but not bit for
+bit, since several kernels sum with atomic additions.
 
 ## Box size
 

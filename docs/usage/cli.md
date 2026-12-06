@@ -230,7 +230,7 @@ See [MD engines](md.md#md-engines). `opt` and `eval` take these flags too
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--engine` | `auto` | `auto`, `flash` or `standard`. |
+| `--engine` | `auto` | `auto`, `flash`, `standard` or `cpu` (the [CPU engine](cpu-engine.md), for the MD commands and `opt`; `auto` never picks it, and `eval` and `tune-ewald` do not take it). |
 | `--flash-mode` | `auto` | `fast`, `default`, `lean`, `leanest` or `minimal` (fastest first); `auto` picks the fastest that fits in memory. |
 | `--flash-devices` | `1` | Number of GPUs on one node to run flash on. |
 | `--flash-kernels` | `auto` | `auto`, `pallas` or `cuda`: flash's [CUDA kernels](md.md#cuda-kernels) on an NVIDIA GPU of compute capability 8.0 or newer that holds the model's tiles, with `nvcc`; `auto` falls back to the Pallas kernels where they do not apply or fit. |
@@ -509,6 +509,8 @@ own.
 | `JAX_PLATFORMS=cpu` | Force CPU even when a GPU is available. |
 | `SO3LR_CUDA_CACHE` | Where flash's [CUDA kernels](md.md#cuda-kernels) are built (default `~/.cache/so3lr/flash_cuda`). |
 | `SO3LR_NVCC`, `CUDA_HOME` | Locate `nvcc` for the CUDA kernels (`SO3LR_NVCC` is the path to `nvcc` itself); tried before the `PATH` and `/usr/local/cuda`. |
+| `SO3LR_FLASH_PRECISION` | `fast` or `strict`: flash's [kernel precision](md.md#kernel-precision) for every command, in place of each command's default. `SO3LR_CUDA_PRECISION` and `SO3LR_PALLAS_PRECISION` set it for one kind of kernels. |
+| `SO3LR_CPU_THREADS`, `SO3LR_CXX`, ... | The [CPU engine](cpu-engine.md#environment-variables)'s threads, compiler and caches. |
 | `SO3LR_JOURNAL=0` | Write no [run journal](terminal-ui.md#run-journal). |
 | `SO3LR_NO_UPDATE_CHECK` | Any value other than empty or `0` turns off the [release notice](terminal-ui.md#release-notices); it is also off when `CI` is set. |
 | `NO_COLOR` | No terminal colours, like `--no-color`. |

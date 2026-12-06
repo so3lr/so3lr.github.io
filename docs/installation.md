@@ -10,6 +10,7 @@ Try SO3LR without any local installation using our
 - [uv](https://docs.astral.sh/uv/) 0.11.26 or newer
 
 SO3LR can be used either with CPU or with GPU. It runs much faster on GPU.
+Without a GPU, use the [CPU engine](usage/cpu-engine.md) for MD.
 
 ## Install with uv
 
@@ -58,6 +59,14 @@ in `SO3LR_NVCC` (the full path to `nvcc`), then `$CUDA_HOME/bin`, the `PATH`
 and `/usr/local/cuda/bin`. Without it, flash runs on its Pallas kernels, and
 the log says `Flash: CUDA kernels not used (nvcc not found (set SO3LR_NVCC or
 CUDA_HOME)); Pallas kernels`.
+
+## CPU engine
+
+On a machine without a GPU, the [CPU engine](usage/cpu-engine.md)
+(`--engine cpu`) runs MD and geometry optimization on C++ kernels, which SO3LR
+builds with the system's C++ compiler on first use. They need C++17 with OpenMP:
+GCC 11 or newer. `SO3LR_CXX` picks another compiler. Apple's clang has no OpenMP,
+so on macOS the kernels run on one thread.
 
 ## Verify it works
 
