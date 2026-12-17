@@ -510,6 +510,28 @@
       max-width: 56em;
     }
 
+    /* Two-column companion engines (CPU & WebGPU) matching .phases rhythm */
+    .extra-engines {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.6rem;
+      margin: 1.35rem 0 1.65rem;
+    }
+    .cherry-plots {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1rem;
+      margin: 0.25rem 0 1.85rem;
+    }
+    .cherry-plots img {
+      width: 100%;
+      height: auto;
+      display: block;
+      cursor: zoom-in;
+      border-radius: 3px;
+      background: #ffffff;
+    }
+
     /* Inline code & code blocks — neutral light #f4f4f4 matching so3lr.github.io */
     code {
       font-family: var(--mono);
@@ -623,6 +645,8 @@
       .md-header__inner { max-width: 100%; padding: 0 1rem; }
       .metrics { grid-template-columns: repeat(2, 1fr); gap: 1rem; }
       .phases { grid-template-columns: 1fr; gap: 1.25rem; }
+      .extra-engines { grid-template-columns: 1fr; gap: 1.25rem; }
+      .cherry-plots { grid-template-columns: 1fr; gap: 1rem; }
       .prompts { grid-template-columns: 1fr; gap: 1.15rem; }
       .md-source__repo { display: none; }
       .md-header__sep, .md-header__page { display: none; }
@@ -964,10 +988,55 @@
       (Tauri-L).
     </p>
 
+    <h2 id="cpu-and-webgpu">Cherry: CPU and in-browser WebGPU</h2>
+    <p>
+      The same agent-driven workflow also produced two engines for machines without a data-center
+      GPU: a C++ CPU engine (<code>--engine cpu</code>) for Linux x86-64 and Apple Silicon
+      (<a href="../usage/speed/#cpu-engine">docs</a>), and an in-browser WebGPU engine you can try
+      at <a href="https://so3lr.github.io/gui/" target="_blank" rel="noopener">so3lr.github.io/gui/</a>.
+      Both run Tauri-M faster than our pre-AI JAX-MD code did on an NVIDIA A100 GPU
+      (<code>8.79e-6 s/atom/step</code>): 3.2&times; faster in Chrome WebGPU on an Apple M5 Pro
+      laptop (<code>2.75e-6</code>), 2.3&times; faster on the M5 Pro CPU (<code>3.76e-6</code>),
+      and 2.8&ndash;3.4&times; faster on a Linux CPU.
+    </p>
+
+    <div class="extra-engines">
+      <div class="phase carbon">
+        <div class="phase-head">
+          <span class="phase-name">In-browser WebGPU</span>
+          <span class="phase-hrs">~12 h &middot; Opus 5.5, Neon &amp; Carbon</span>
+        </div>
+        <div class="phase-speed">2.35e-4 &rarr; 2.75e-6 s/atom/step (86&times; WASM)</div>
+        <ul>
+          <li>Opus 5.5 ported the C++ WASM kernels to WebGPU (49&times;); Gemini 4 Neon added native <code>f16</code> ALU/tables and GPU cell lists (62&times;); Gemini 4 Carbon added pair-symmetric attention, Morton ordering, and Verlet skins (86&times;).</li>
+          <li>Runs a 10k-atom water droplet on an Apple M5 Pro laptop GPU at <code>27.5 ms/step</code> (Tauri-M) and <code>23.6 ms/step</code> (Tauri-S, <code>2.36e-6 s/atom/step</code>).</li>
+        </ul>
+      </div>
+
+      <div class="phase neon">
+        <div class="phase-head">
+          <span class="phase-name">C++ CPU engine</span>
+          <span class="phase-hrs">~37 h &middot; Opus 5.5 &amp; Neon</span>
+        </div>
+        <div class="phase-speed">97.9 &rarr; 3.76 &mu;s/atom/step (26&times; on M5 Pro)</div>
+        <ul>
+          <li>Opus 5.5 built the portable C++/OpenMP engine (~26 h, 141&times; over JAX-MD on Linux x86-64); Gemini 4 Neon added further Linux speedups and built the Apple Silicon backend (native thread pool + ARM NEON/SME2, ~11 h).</li>
+          <li>Runs 12k water on an Apple M5 Pro CPU at <code>3.76 &mu;s/atom/step</code> (Tauri-M) and <code>2.61 &mu;s/atom/step</code> (Tauri-S), and reaches <code>0.92 &mu;s/atom/step</code> at 1.54M atoms on a Linux CPU node.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="cherry-plots">
+      <img class="zoomable" src="so3lr_progress_webgpu_viral.png" alt="SO3LR Tauri WebGPU MD speed optimization on Apple M5 Pro">
+      <img class="zoomable" src="so3lr_progress_cpu_viral.png" alt="SO3LR C++ CPU engine MD speed optimization on Apple M5 Pro">
+    </div>
+
     <h2 id="quickstart">Try it</h2>
     <p>
       The GPU engine is open source and selected automatically on NVIDIA GPUs
-      (<code>--engine auto</code>).
+      (<code>--engine auto</code>). On CPU-only machines (Linux x86-64 or Apple Silicon Macs) pass
+      <code>--engine cpu</code>, or try the WebGPU engine with zero installation at
+      <a href="https://so3lr.github.io/gui/" target="_blank" rel="noopener">so3lr.github.io/gui/</a>.
     </p>
 
     <div class="code-wrap">
@@ -979,9 +1048,12 @@ cd so3lr &amp;&amp; pip install .</code></pre>
 
     <div class="code-wrap">
       <button class="copy-btn" data-copy="cmd-run">Copy</button>
-      <pre><code id="cmd-run"><span class="cm"># Thermostatted MD (nvt / npt) uses fast kernels automatically; nve defaults to strict</span>
+      <pre><code id="cmd-run"><span class="cm"># GPU: thermostatted MD (nvt / npt) uses fast kernels automatically; nve defaults to strict</span>
 so3lr nvt --input water.xyz --model so3lr-tauri-m --temperature 300 \
-  --kspace-electrostatics p3m --verlet-skin 0.8 --respa-lr 2</code></pre>
+  --kspace-electrostatics p3m --verlet-skin 0.8 --respa-lr 2
+
+<span class="cm"># CPU-only machines (Linux x86-64 OpenMP/AVX2 or Apple Silicon NEON/SME2)</span>
+so3lr nvt --input water.xyz --model so3lr-tauri-m --temperature 300 --engine cpu</code></pre>
     </div>
 
     <h2 id="references">Relevant references</h2>
@@ -1081,10 +1153,16 @@ so3lr nvt --input water.xyz --model so3lr-tauri-m --temperature 300 \
       });
     });
 
-    // Click-to-zoom lightbox
-    const heroImg = document.getElementById("hero-img");
+    // Click-to-zoom lightbox (works for hero + CPU/WebGPU figures)
     const lightbox = document.getElementById("lightbox");
-    heroImg.addEventListener("click", () => lightbox.classList.add("open"));
+    const lightboxImg = lightbox.querySelector("img");
+    document.querySelectorAll("#hero-img, .zoomable").forEach((img) => {
+      img.addEventListener("click", () => {
+        lightboxImg.src = img.src;
+        lightboxImg.alt = img.alt;
+        lightbox.classList.add("open");
+      });
+    });
     lightbox.addEventListener("click", () => lightbox.classList.remove("open"));
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") lightbox.classList.remove("open");
