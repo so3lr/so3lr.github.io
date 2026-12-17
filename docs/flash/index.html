@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SO3LR-Flash — 19× Faster GPU MD in ~150 Agent Hours</title>
+  <meta name="author" content="Adil Kabylda">
+  <meta name="description" content="How ~150 agent hours across Claude Opus 5.5, Gemini 4 Neon, and Gemini 4 Carbon made SO3LR Tauri 19× faster than v0.1.0 and 2.7× faster than AMOEBA on a single H200 GPU.">
+
+  <!-- Open Graph / X social cards -->
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="SO3LR Tauri: 19× Faster GPU MD in ~150 Agent Hours">
+  <meta property="og:description" content="6.67e-8 s/atom/step on 98k-atom liquid water (1× H200) — 19× faster than pre-AI JAX-MD and 2.7× faster than a polarizable force field (AMOEBA).">
+  <meta property="og:url" content="https://so3lr.github.io/flash/">
+  <meta property="og:image" content="https://so3lr.github.io/flash/so3lr_progress_viral.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="SO3LR Tauri: 19× Faster GPU MD in ~150 Agent Hours">
+  <meta name="twitter:description" content="150 agent-h to make SO3LR Tauri 19× faster than our pre-AI code and 2.7× faster than AMOEBA on the same H200 GPU.">
+  <meta name="twitter:image" content="https://so3lr.github.io/flash/so3lr_progress_viral.png">
+
+  <link rel="icon" href="../assets/logo-mark.png">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700%7CRoboto+Mono:400,500,700&display=fallback">
+
+  <style>
+    /* Matches so3lr.github.io ("Scaling" variant):
+       slim flat header with GitHub repo widget, true-neutral greys (no blue cast),
+       generous 17px/1.72 reading measure, rule-only tables and admonitions,
+       SO3LR logo green links. */
+    :root {
+      --bg:          #ffffff;
+      --fg:          #1c1c1d;
+      --fg-light:    #5a5a5c;
+      --fg-lighter:  #8d8d90;
+      --rule:        #e6e6e6;
+      --rule-strong: #8d8d90;
+      --link:        #2f7a37;
+      --link-hover:  #24632b;
+      --code-bg:     #f4f4f4;
+      --code-fg:     #33353a;
+      --row-tint:    #f6f9f6;
+
+      --opus:        #d97706;
+      --neon:        #2563eb;
+      --carbon:      #16a34a;
+      --fail:        #c92a2a;
+
+      --sans: "Roboto", -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
+      --mono: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg:          #1c1c1d;
+      --fg:          #e8e8e8;
+      --fg-light:    #a6a6a8;
+      --fg-lighter:  #7a7a7c;
+      --rule:        #2e2e30;
+      --rule-strong: #7a7a7c;
+      --link:        #6fc077;
+      --link-hover:  #8ad091;
+      --code-bg:     #2c3037;
+      --code-fg:     #d2d4d8;
+      --row-tint:    #222b23;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--sans);
+      font-size: 17px;
+      line-height: 1.72;
+    }
+
+    a {
+      color: var(--link);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+      text-underline-offset: 0.15em;
+    }
+
+    /* Exact so3lr.github.io upper panel (.md-header) */
+    header.md-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--bg);
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .md-header__inner {
+      max-width: min(1120px, 92vw);
+      margin: 0 auto;
+      height: 52px;
+      padding: 0 0.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .md-header__left {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      min-width: 0;
+    }
+
+    .md-logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      color: var(--fg);
+      font-weight: 600;
+      font-size: 0.98rem;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .md-logo:hover { text-decoration: none; color: var(--fg); opacity: 0.85; }
+    .md-logo img { width: 24px; height: 24px; display: block; }
+
+    .md-header__sep {
+      color: var(--fg-lighter);
+      font-weight: 300;
+    }
+    .md-header__page {
+      color: var(--fg-light);
+      font-size: 0.92rem;
+      font-weight: 400;
+      white-space: nowrap;
+    }
+
+    .md-header__right {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+    }
+
+    .md-header__nav {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      font-size: 0.84rem;
+      font-weight: 500;
+    }
+    .md-header__nav a { color: var(--fg-light); }
+    .md-header__nav a:hover { color: var(--link); text-decoration: none; }
+
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: var(--fg-light);
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    .theme-btn:hover { color: var(--fg); }
+    .theme-btn svg { width: 19px; height: 19px; fill: currentColor; }
+
+    /* GitHub repo widget matching MkDocs Material .md-source */
+    .md-source {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.52rem;
+      color: var(--fg);
+      padding: 0.2rem 0.35rem;
+      border-radius: 4px;
+      transition: opacity 0.15s ease;
+    }
+    .md-source:hover {
+      text-decoration: none;
+      opacity: 0.72;
+    }
+    .md-source__icon {
+      display: flex;
+      align-items: center;
+      color: var(--fg);
+    }
+    .md-source__icon svg {
+      width: 22px;
+      height: 22px;
+      fill: currentColor;
+    }
+    .md-source__repo {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.2;
+    }
+    .md-source__name {
+      font-size: 0.76rem;
+      font-weight: 500;
+      color: var(--fg);
+      white-space: nowrap;
+    }
+    .md-source__facts {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      margin-top: 0.12rem;
+      font-size: 0.68rem;
+      color: var(--fg-light);
+      font-variant-numeric: tabular-nums;
+    }
+    .md-source__fact {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.18rem;
+    }
+    .md-source__fact svg {
+      width: 11px;
+      height: 11px;
+      fill: currentColor;
+      opacity: 0.78;
+    }
+
+    /* Main reading column */
+    main {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 2.75rem 1.5rem 4.25rem;
+    }
+
+    .kicker {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--fg-lighter);
+      margin: 0 0 0.55rem;
+    }
+
+    h1 {
+      font-size: clamp(1.85rem, 4vw, 2.35rem);
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+      margin: 0 0 1rem;
+      max-width: 24ch;
+    }
+
+    h2 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+      color: var(--fg);
+      margin: 2.6rem 0 0.65rem;
+    }
+
+    p {
+      margin: 0.85em 0;
+      max-width: 42em;
+      color: var(--fg);
+    }
+
+    .byline {
+      font-size: 0.86rem;
+      color: var(--fg-light);
+      margin: -0.45rem 0 1.25rem;
+    }
+
+    p.lead {
+      font-size: 1.04rem;
+      line-height: 1.7;
+      color: var(--fg-light);
+      margin-top: 0;
+      margin-bottom: 1.65rem;
+    }
+    p.lead strong { color: var(--fg); font-weight: 600; }
+    p.lead a strong { color: inherit; }
+
+    /* Quiet rule-bounded stat strip */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1.25rem;
+      border-top: 1px solid var(--rule-strong);
+      border-bottom: 1px solid var(--rule);
+      padding: 1rem 0;
+      margin: 0 0 1.85rem;
+    }
+    .metric-val {
+      font-size: 1.38rem;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.015em;
+      color: var(--fg);
+      font-variant-numeric: tabular-nums;
+    }
+    .metric-val.accent { color: var(--link); }
+    .metric-lbl {
+      margin-top: 0.2rem;
+      font-size: 0.8rem;
+      line-height: 1.4;
+      color: var(--fg-light);
+    }
+
+    /* Hero figure */
+    figure.hero-fig {
+      margin: 0 0 2.4rem;
+    }
+    figure.hero-fig img {
+      width: 100%;
+      height: auto;
+      display: block;
+      cursor: zoom-in;
+      border-radius: 3px;
+      background: #ffffff;
+    }
+    figure.hero-fig figcaption {
+      margin-top: 0.6rem;
+      font-size: 0.84rem;
+      line-height: 1.55;
+      color: var(--fg-light);
+      max-width: 48em;
+    }
+    figure.hero-fig figcaption strong { color: var(--fg); font-weight: 600; }
+
+    /* Three-model columns: rule-only, no boxes or fills */
+    .phases {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.6rem;
+      margin: 1.35rem 0 0.5rem;
+    }
+    .phase {
+      border-top: 2px solid var(--rule);
+      padding-top: 0.8rem;
+    }
+    .phase.opus   { border-top-color: var(--opus); }
+    .phase.neon   { border-top-color: var(--neon); }
+    .phase.carbon { border-top-color: var(--carbon); }
+
+    .phase-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.25rem;
+    }
+    .phase-name {
+      font-size: 0.98rem;
+      font-weight: 600;
+      color: var(--fg);
+    }
+    .phase-hrs {
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      color: var(--fg-lighter);
+      white-space: nowrap;
+    }
+    .phase-speed {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--fg-light);
+      margin-bottom: 0.55rem;
+    }
+    .phase ul {
+      margin: 0;
+      padding-left: 1.05rem;
+      font-size: 0.88rem;
+      line-height: 1.58;
+      color: var(--fg-light);
+    }
+    .phase li { margin-bottom: 0.35rem; }
+    .phase li:last-child { margin-bottom: 0; }
+
+    /* Admonition — exact so3lr.github.io style: left rule, no box, no fill */
+    .admonition {
+      border: none;
+      border-left: 2px solid var(--fail);
+      padding: 0.1rem 0 0.15rem 1.35rem;
+      margin: 1.1rem 0;
+    }
+    .admonition-title {
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--fg);
+      margin: 0 0 0.3rem;
+    }
+    .admonition p {
+      font-size: 0.92rem;
+      line-height: 1.65;
+      color: var(--fg-light);
+      margin: 0.45em 0;
+    }
+    .admonition p:last-child { margin-bottom: 0; }
+    .admonition strong { color: var(--fg); font-weight: 600; }
+
+    /* Neutral takeaway aside (matching .admonition left-rule style) */
+    .admonition.neutral {
+      border-left-color: var(--fg-lighter);
+    }
+
+    /* Prompt overview: quiet 3x2 rule-only grid matching .phases rhythm */
+    .prompts {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.85rem 1.6rem;
+      margin: 1.25rem 0 0.5rem;
+    }
+    .prompt-group {
+      border-top: 1px solid var(--rule);
+      padding-top: 0.7rem;
+    }
+    .prompt-cat {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--fg-lighter);
+      margin: 0 0 0.5rem;
+    }
+    .prompt-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .prompt-list li {
+      font-size: 0.88rem;
+      line-height: 1.55;
+      color: var(--fg-light);
+      padding-left: 0.85rem;
+      border-left: 2px solid var(--rule);
+      margin-bottom: 0.55rem;
+    }
+    .prompt-list li:last-child { margin-bottom: 0; }
+
+    /* Rule-only booktabs table matching so3lr.github.io */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 1.25rem 0 0.75rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      border-top: 1px solid var(--rule-strong);
+      font-size: 0.86rem;
+      line-height: 1.5;
+      font-variant-numeric: tabular-nums;
+    }
+    thead th {
+      text-align: left;
+      font-weight: 600;
+      color: var(--fg);
+      background: transparent;
+      border-bottom: 1px solid var(--rule);
+      padding: 0.62em 1em 0.62em 0;
+      white-space: nowrap;
+    }
+    thead th.num, tbody td.num {
+      text-align: right;
+      padding-right: 0;
+      padding-left: 1em;
+    }
+    .th-unit {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 400;
+      color: var(--fg-lighter);
+      line-height: 1.2;
+    }
+    tbody td {
+      border-top: 1px solid var(--rule);
+      padding: 0.62em 1em 0.62em 0;
+      color: var(--fg-light);
+      white-space: nowrap;
+    }
+    tbody tr:last-child td {
+      border-bottom: 1px solid var(--rule-strong);
+    }
+    tbody td.name {
+      color: var(--fg);
+      white-space: normal;
+      min-width: 220px;
+    }
+    tbody tr.ref-row td { color: var(--fg); }
+    tbody tr.hero-row { background: var(--row-tint); }
+    tbody tr.hero-row td {
+      color: var(--fg);
+      font-weight: 600;
+    }
+    tbody tr.hero-row td.hi { color: var(--link); }
+    .subnote {
+      font-size: 0.78rem;
+      color: var(--fg-lighter);
+      font-weight: 400;
+      margin-left: 0.3rem;
+    }
+    .table-note {
+      margin: 0.55rem 0 0;
+      font-size: 0.8rem;
+      line-height: 1.55;
+      color: var(--fg-light);
+      max-width: 56em;
+    }
+
+    /* Inline code & code blocks — neutral light #f4f4f4 matching so3lr.github.io */
+    code {
+      font-family: var(--mono);
+      font-size: 0.84em;
+      background: var(--code-bg);
+      color: var(--code-fg);
+      border-radius: 3px;
+      padding: 0.12em 0.35em;
+    }
+    a code { color: var(--link); }
+
+    .code-wrap {
+      position: relative;
+      margin: 0.9rem 0 1.15rem;
+      max-width: 54em;
+    }
+    pre {
+      margin: 0;
+      background: var(--code-bg);
+      color: var(--code-fg);
+      border-radius: 3px;
+      padding: 0.95rem 3.8rem 0.95rem 1.1rem;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      line-height: 1.62;
+    }
+    pre code {
+      background: none;
+      padding: 0;
+      border-radius: 0;
+      font-size: inherit;
+      color: inherit;
+    }
+    .cm { color: var(--fg-lighter); }
+
+    .copy-btn {
+      position: absolute;
+      top: 0.55rem;
+      right: 0.6rem;
+      background: var(--bg);
+      border: 1px solid var(--rule);
+      color: var(--fg-light);
+      border-radius: 3px;
+      padding: 0.16rem 0.5rem;
+      font-family: var(--sans);
+      font-size: 0.72rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .copy-btn:hover {
+      border-color: var(--fg-lighter);
+      color: var(--fg);
+    }
+
+    /* References list */
+    ul.refs {
+      margin: 0.75rem 0 0;
+      padding-left: 1.15rem;
+      max-width: 48em;
+      font-size: 0.88rem;
+      line-height: 1.62;
+      color: var(--fg-light);
+    }
+    ul.refs li { margin-bottom: 0.42rem; }
+    ul.refs strong { color: var(--fg); font-weight: 600; }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--rule);
+      margin-top: 3.5rem;
+      padding-top: 1.35rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      font-size: 0.82rem;
+      color: var(--fg-lighter);
+    }
+    footer .foot-links {
+      display: flex;
+      gap: 1.2rem;
+      flex-wrap: wrap;
+    }
+    footer a { color: var(--fg-light); }
+    footer a:hover { color: var(--link); }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(28, 28, 29, 0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: min(1180px, 96vw);
+      max-height: 92vh;
+      background: #ffffff;
+      border-radius: 4px;
+    }
+
+    @media (max-width: 720px) {
+      main { padding: 1.85rem 1.15rem 3rem; }
+      .md-header__inner { max-width: 100%; padding: 0 1rem; }
+      .metrics { grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+      .phases { grid-template-columns: 1fr; gap: 1.25rem; }
+      .prompts { grid-template-columns: 1fr; gap: 1.15rem; }
+      .md-source__repo { display: none; }
+      .md-header__sep, .md-header__page { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="md-header">
+    <div class="md-header__inner">
+      <div class="md-header__left">
+        <a class="md-logo" href="../" title="SO3LR documentation">
+          <img src="../assets/logo-mark.png" alt="SO3LR">
+          <span>SO3LR</span>
+        </a>
+        <span class="md-header__sep">/</span>
+        <span class="md-header__page">Flash</span>
+      </div>
+
+      <div class="md-header__right">
+        <nav class="md-header__nav">
+          <a href="../">Docs</a>
+        </nav>
+
+        <button class="theme-btn" id="theme-toggle" title="Switch color theme" aria-label="Switch color theme">
+          <svg id="icon-moon" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+          <svg id="icon-sun" viewBox="0 0 24 24" style="display:none"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+        </button>
+
+        <a class="md-source" href="https://github.com/general-molecular-simulations/so3lr" target="_blank" rel="noopener" title="Go to repository">
+          <div class="md-source__icon">
+            <svg viewBox="0 0 512 512"><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+          </div>
+          <div class="md-source__repo">
+            <span class="md-source__name">general-molecular-simulations/so3lr</span>
+            <span class="md-source__facts" id="gh-facts">
+              <span class="md-source__fact" id="gh-ver" style="display:none">
+                <svg viewBox="0 0 16 16"><path d="M1 7.775V2.75C1 1.784 1.784 1 2.75 1h5.025c.464 0 .91.184 1.238.513l6.25 6.25a1.75 1.75 0 0 1 0 2.474l-5.026 5.026a1.75 1.75 0 0 1-2.474 0l-6.25-6.25A1.752 1.752 0 0 1 1 7.775Zm1.5 0c0 .066.026.13.073.177l6.25 6.25a.25.25 0 0 0 .354 0l5.025-5.025a.25.25 0 0 0 0-.354l-6.25-6.25a.25.25 0 0 0-.177-.073H2.75a.25.25 0 0 0-.25.25ZM6 5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z"/></svg>
+                <span class="val"></span>
+              </span>
+              <span class="md-source__fact" id="gh-stars" style="display:none">
+                <svg viewBox="0 0 16 16"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg>
+                <span class="val"></span>
+              </span>
+              <span class="md-source__fact" id="gh-forks" style="display:none">
+                <svg viewBox="0 0 16 16"><path d="M5 5.372v.878c0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75v-.878a2.25 2.25 0 1 1 1.5 0v.878a2.25 2.25 0 0 1-2.25 2.25h-1.5v2.128a2.251 2.251 0 1 1-1.5 0V8.5h-1.5A2.25 2.25 0 0 1 3.5 6.25v-.878a2.25 2.25 0 1 1 1.5 0ZM5 3.25a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Zm6.75.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm-3 8.75a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Z"/></svg>
+                <span class="val"></span>
+              </span>
+            </span>
+          </div>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <p class="kicker">SO3LR Tauri &middot; GPU Optimization</p>
+    <h1>19&times; faster GPU molecular dynamics in ~150 agent hours</h1>
+    <p class="byline">Adil Kabylda &middot; December 2026</p>
+    <p class="lead">
+      Over <strong>~150 agent hours</strong> across three frontier models, coding agents
+      built a custom GPU engine for
+      <a href="https://arxiv.org/abs/2611.06237" target="_blank" rel="noopener"><strong>SO3LR Tauri</strong></a>.
+      They replaced standard JAX-MD force evaluation with custom CUDA kernels, lookup tables, and
+      drift-safe mixed precision, combined with P3M electrostatics, Verlet skins, and r-RESPA,
+      allowing an MLFF to run <strong>2.7&times; faster than a classical polarizable force field
+      (AMOEBA)</strong> on the same H200 GPU.
+    </p>
+
+    <div class="metrics">
+      <div>
+        <div class="metric-val accent">6.67e-8</div>
+        <div class="metric-lbl">s / atom / step<br>(Tauri-S, 98k water)</div>
+      </div>
+      <div>
+        <div class="metric-val">19&times;</div>
+        <div class="metric-lbl">faster than<br>pre-AI v0.1.0</div>
+      </div>
+      <div>
+        <div class="metric-val">2.7&times;</div>
+        <div class="metric-lbl">faster than AMOEBA<br>(same H200)</div>
+      </div>
+      <div>
+        <div class="metric-val">~150 h</div>
+        <div class="metric-lbl">total agent hours<br>(3 frontier models)</div>
+      </div>
+    </div>
+
+    <figure class="hero-fig">
+      <img id="hero-img" src="so3lr_progress_viral.png" alt="SO3LR Tauri GPU MD speed optimization over 150 agent hours">
+    </figure>
+
+    <h2 id="story">Three models, ~150 agent hours</h2>
+    <p>
+      Every iteration ran the same closed loop &mdash; profile, implement, benchmark on liquid
+      water, and check NVE energy conservation &mdash; across three sequential model phases:
+    </p>
+
+    <div class="phases">
+      <div class="phase opus">
+        <div class="phase-head">
+          <span class="phase-name">Claude Opus 5.5</span>
+          <span class="phase-hrs">0&ndash;62 h</span>
+        </div>
+        <div class="phase-speed">1.29e-6 &rarr; 1.95e-7 s/atom/step</div>
+        <ul>
+          <li>Initial Pallas Flash cell-list engine, escaping neighbor-list overhead.</li>
+          <li>First custom CUDA attention and long-range kernels with 64-pair tiles.</li>
+          <li>Layer-0 element-pair radial lookup tables.</li>
+        </ul>
+      </div>
+
+      <div class="phase neon">
+        <div class="phase-head">
+          <span class="phase-name">Gemini 4 Neon</span>
+          <span class="phase-hrs">62&ndash;130 h</span>
+        </div>
+        <div class="phase-speed">1.95e-7 &rarr; 7.65e-8 s/atom/step</div>
+        <ul>
+          <li>Pair-tiled CUDA forward/backward kernels and multi-GPU slab PME.</li>
+          <li>Cubic B-spline P3M electrostatics and batched dual-mesh FFTs.</li>
+          <li>Drift-safe QK-normed FP16 QK, radial SVD, exact Verlet skin &amp; r-RESPA.</li>
+        </ul>
+      </div>
+
+      <div class="phase carbon">
+        <div class="phase-head">
+          <span class="phase-name">Gemini 4 Carbon</span>
+          <span class="phase-hrs">130&ndash;148 h</span>
+        </div>
+        <div class="phase-speed">7.65e-8 &rarr; 6.67e-8 s/atom/step</div>
+        <ul>
+          <li>F=256 and 6-warp SMEM-pinned post-attention and readout kernels.</li>
+          <li>Algebraic <code>r^(-1/7)</code> long-range 8&times;4 tiles and float4 Layer-0 loads.</li>
+          <li>Device-predicated <code>VerletStep</code> eliminating host rebuild overhead.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="admonition neutral">
+      <div class="admonition-title">Comparing the models</div>
+      <p>
+        This was a sequential optimization rather than a controlled head-to-head benchmark &mdash;
+        each model inherited a tighter roofline than the last. In practice, they complemented each
+        other well: <strong>Claude Opus 5.5</strong> excelled at greenfield architecture (Pallas
+        Flash, first CUDA backend) and independent PR code reviews; <strong>Gemini 4 Neon</strong>
+        drove sustained algorithmic and numerical iteration (pair-tiled CUDA, P3M, Verlet skin,
+        r-RESPA, drift-safe FP16); and <strong>Gemini 4 Carbon</strong> proved sharpest at
+        late-stage GPU profiling and micro-kernel squeezing. Switching models &mdash; and using a
+        separate model to review PRs &mdash; consistently broke plateaus and caught subtle bugs.
+      </p>
+    </div>
+
+    <h2 id="guardrails">Why agents work well here</h2>
+    <p>
+      GPU speed optimization for molecular dynamics is unusually well-suited to coding agents: the
+      objective is unambiguous (step time on a fixed system) and the verifier is exact (single-step
+      <code>float64</code> parity plus multi-seed NVE energy conservation). Every candidate kernel
+      either clears both checks or gets discarded, making it safe to let agents push aggressively
+      without risking silent physical regressions.
+    </p>
+    <div class="admonition">
+      <div class="admonition-title">The red diamonds (70&ndash;85 h): catching an unscaled-FP16 shortcut</div>
+      <p>
+        Midway through optimization, an agent tried naive <strong>unscaled FP16</strong> in the
+        equivariant attention projections. Single-step speed jumped immediately &mdash; and force
+        errors looked benign on static snapshots &mdash; but our <strong>1 ns &times; 3-seed NVE
+        energy-drift gate</strong> caught systematic drift and rejected every variant.
+      </p>
+      <p>
+        Keeping the verifier non-negotiable forced real numerical engineering: restoring sensitive
+        QKV paths to FP32, then later adding <strong>QK-normed FP16 QK</strong> and mixed-FP16
+        radial SVD. SO3LR defaults to <code>strict</code> kernels (full FP32 attention) for NVE,
+        optimization, and evaluation, and <code>fast</code> kernels for thermostatted NVT/NPT.
+      </p>
+    </div>
+
+    <h2 id="prompts">How the agents were prompted</h2>
+    <p>
+      Most prompts were one or two sentences. Rather than writing CUDA directly, human input
+      focused on setting speed targets, holding the line on MD observables, steering architecture
+      and scaling, switching models when progress plateaued, and running independent cross-model
+      reviews. Representative prompts from the history:
+    </p>
+
+    <div class="prompts">
+      <div class="prompt-group">
+        <div class="prompt-cat">Push kernels before shortcuts</div>
+        <ul class="prompt-list">
+          <li>&ldquo;I don&rsquo;t need Verlet skin or multi-timestepping yet &mdash; keep pushing the kernels first.&rdquo;</li>
+          <li>&ldquo;Could we push it further to 10&times; faster? What is the theoretical limit now, and how can we go beyond it?&rdquo;</li>
+          <li>&ldquo;Can we aim to make it as fast as possible while keeping accuracy and drift under control?&rdquo;</li>
+        </ul>
+      </div>
+
+      <div class="prompt-group">
+        <div class="prompt-cat">Enforce real physics</div>
+        <ul class="prompt-list">
+          <li>&ldquo;It seems we have higher water diffusion in fast runs, no? Convert drift to kJ/mol/ns per particle.&rdquo;</li>
+          <li>&ldquo;Find out which change in fast mode caused this drift &mdash; can we revert one small speedup and stay close to strict?&rdquo;</li>
+          <li>&ldquo;No blind FP16/BF16 &mdash; only in less sensitive parts, without blowing up force error.&rdquo;</li>
+        </ul>
+      </div>
+
+      <div class="prompt-group">
+        <div class="prompt-cat">Long-range &amp; integrators</div>
+        <ul class="prompt-list">
+          <li>&ldquo;Run 1 ns of water with PME, P3M, and Ewald and check density and diffusion coefficients.&rdquo;</li>
+          <li>&ldquo;Doesn&rsquo;t P3M allow smaller drift? Should we switch the default long-range method?&rdquo;</li>
+          <li>&ldquo;How does r-RESPA affect accuracy and drift (r = none, 2, 4)?&rdquo;</li>
+        </ul>
+      </div>
+
+      <div class="prompt-group">
+        <div class="prompt-cat">Memory &amp; scaling</div>
+        <ul class="prompt-list">
+          <li>&ldquo;Wait, so with CUDA we can&rsquo;t fit larger systems? Measure peak memory &mdash; I want 1&ndash;10M atoms faster than Pallas.&rdquo;</li>
+          <li>&ldquo;Replicating the cell makes it slower &mdash; could we add native multi-image support instead?&rdquo;</li>
+          <li>&ldquo;Multi-GPU scaling can be better &mdash; how far are we from 100% scaling efficiency?&rdquo;</li>
+        </ul>
+      </div>
+
+      <div class="prompt-group">
+        <div class="prompt-cat">Profiling &amp; steering</div>
+        <ul class="prompt-list">
+          <li>&ldquo;Profile 10k, 50k, 100k, and 500k atom systems and see where time goes &mdash; does the bottleneck share change?&rdquo;</li>
+          <li>&ldquo;I switched models so Carbon can profile the code better and find further speedups.&rdquo;</li>
+          <li>&ldquo;Could we adapt this for CUDA as well, not only Pallas?&rdquo;</li>
+        </ul>
+      </div>
+
+      <div class="prompt-group">
+        <div class="prompt-cat">Cross-model review</div>
+        <ul class="prompt-list">
+          <li>&ldquo;Thoroughly review the full repository &mdash; is there room for CUDA/Pallas speedups or fixes that reduce drift?&rdquo;</li>
+          <li>&ldquo;Simplify and code-review these PRs, and write a report I can hand to another chat.&rdquo;</li>
+          <li>&ldquo;Check this independent review and adopt the points that are valid.&rdquo;</li>
+        </ul>
+      </div>
+    </div>
+
+    <h2 id="benchmarks">Benchmarks</h2>
+    <p>
+      All timings were measured on the same <strong>98,304-atom liquid water box</strong>
+      (300 K, periodic boundary conditions) on a single <strong>NVIDIA H200 GPU</strong>.
+      Throughput in <code>ns/day</code> is shown at a 1 fs timestep.
+    </p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Engine / Model</th>
+            <th class="num">s / atom / step</th>
+            <th class="num">ms / step</th>
+            <th class="num">ns / day (1 fs)</th>
+            <th class="num">vs AMOEBA</th>
+            <th class="num">NVE drift*<span class="th-unit">kJ/mol/ns/atom</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="name">SO3LR v0.1.0 <code>jax-md</code> <span class="subnote">Tauri-S, PME</span></td>
+            <td class="num">1.29e-6</td>
+            <td class="num">127.1</td>
+            <td class="num">0.68</td>
+            <td class="num">0.14&times;</td>
+            <td class="num">&mdash;</td>
+          </tr>
+          <tr class="ref-row">
+            <td class="name">AMOEBA Polarizable FF <span class="subnote">OpenMM, same H200</span></td>
+            <td class="num">1.80e-7</td>
+            <td class="num">17.65</td>
+            <td class="num">4.90</td>
+            <td class="num">1.00&times;</td>
+            <td class="num">&mdash;</td>
+          </tr>
+          <tr>
+            <td class="name">SO3LR Tauri-L <span class="subnote">strict, P3M + skin</span></td>
+            <td class="num">6.66e-7</td>
+            <td class="num">65.51</td>
+            <td class="num">1.32</td>
+            <td class="num">0.27&times;</td>
+            <td class="num">&minus;0.0004</td>
+          </tr>
+          <tr>
+            <td class="name">SO3LR Tauri-L <span class="subnote">fast, P3M + skin + r-RESPA</span></td>
+            <td class="num">3.20e-7</td>
+            <td class="num">31.40</td>
+            <td class="num">2.75</td>
+            <td class="num">0.56&times;</td>
+            <td class="num">+0.0108</td>
+          </tr>
+          <tr>
+            <td class="name">SO3LR Tauri-M <span class="subnote">strict, P3M + skin</span></td>
+            <td class="num">2.08e-7</td>
+            <td class="num">20.45</td>
+            <td class="num">4.22</td>
+            <td class="num">0.86&times;</td>
+            <td class="num">+0.0002</td>
+          </tr>
+          <tr>
+            <td class="name">SO3LR Tauri-M <span class="subnote">fast, P3M + skin + r-RESPA</span></td>
+            <td class="num">1.11e-7</td>
+            <td class="num">10.91</td>
+            <td class="num">7.92</td>
+            <td class="num">1.62&times;</td>
+            <td class="num">+0.0113</td>
+          </tr>
+          <tr>
+            <td class="name">SO3LR Tauri-S <span class="subnote">strict, P3M + skin</span></td>
+            <td class="num">1.24e-7</td>
+            <td class="num">12.19</td>
+            <td class="num">7.09</td>
+            <td class="num">1.45&times;</td>
+            <td class="num">&minus;0.0003</td>
+          </tr>
+          <tr class="hero-row">
+            <td class="name">SO3LR Tauri-S <span class="subnote">fast, P3M + skin + r-RESPA</span></td>
+            <td class="num hi">6.67e-8</td>
+            <td class="num">6.55</td>
+            <td class="num">13.18</td>
+            <td class="num hi">2.69&times;</td>
+            <td class="num">+0.0160</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="table-note">
+      * 1 ns pure-NVE energy drift (3,000-atom periodic water,
+      <code>dt = 0.5 fs</code>, 10 &Aring; PME; 3-seed mean for <code>fast</code>, 1-seed for
+      <code>strict</code>; exact Verlet skin adds zero per-step error and symplectic
+      <code>r-RESPA</code> preserves drift). <code>strict</code>
+      (<code>|drift| &le; 0.0004</code>) matches tight mixed-precision NVE standards (e.g. AMBER
+      <code>SPFP</code>), while <code>fast</code> (<code>0.011&ndash;0.016</code>) sits
+      6&ndash;9&times; below GROMACS&rsquo;s <code>~0.10 kJ/mol/ns/atom</code> single-precision
+      floor. Without <code>r-RESPA</code>, <code>fast</code> P3M + skin timings are
+      <code>7.16 ms</code> (Tauri-S), <code>11.34 ms</code> (Tauri-M), and <code>31.80 ms</code>
+      (Tauri-L).
+    </p>
+
+    <h2 id="quickstart">Try it</h2>
+    <p>
+      The GPU engine is open source and selected automatically on NVIDIA GPUs
+      (<code>--engine auto</code>).
+    </p>
+
+    <div class="code-wrap">
+      <button class="copy-btn" data-copy="cmd-install">Copy</button>
+      <pre><code id="cmd-install">pip install "jax[cuda12]"
+git clone https://github.com/general-molecular-simulations/so3lr.git
+cd so3lr &amp;&amp; pip install .</code></pre>
+    </div>
+
+    <div class="code-wrap">
+      <button class="copy-btn" data-copy="cmd-run">Copy</button>
+      <pre><code id="cmd-run"><span class="cm"># Thermostatted MD (nvt / npt) uses fast kernels automatically; nve defaults to strict</span>
+so3lr nvt --input water.xyz --model so3lr-tauri-m --temperature 300 \
+  --kspace-electrostatics p3m --verlet-skin 0.8 --respa-lr 2</code></pre>
+    </div>
+
+    <h2 id="references">Relevant references</h2>
+    <p>
+      These results will appear in the next version of the
+      <a href="https://arxiv.org/abs/2611.06237" target="_blank" rel="noopener">SO3LR Tauri preprint</a>.
+    </p>
+    <ul class="refs">
+      <li>
+        <strong>SO3LR Tauri</strong> &mdash; Kabylda et al.,
+        <em>SO3LR Tauri: Generally Applicable Force Fields for Reactive (Bio)Molecular Simulations Covering the Periodic Table</em>,
+        <a href="https://arxiv.org/abs/2611.06237" target="_blank" rel="noopener">arXiv:2611.06237</a> (2026).
+      </li>
+      <li>
+        <strong>SO3LR</strong> &mdash; Kabylda et al.,
+        <em>Molecular Simulations with a Pretrained Neural Network and Universal Pairwise Force Fields</em>,
+        <a href="https://doi.org/10.1021/jacs.5c09558" target="_blank" rel="noopener"><em>J. Am. Chem. Soc.</em> 147, 33723 (2025)</a>.
+      </li>
+      <li>
+        <strong>SO3krates</strong> &mdash; Frank et al.,
+        <em>A Euclidean transformer for fast and stable machine learned force fields</em>,
+        <a href="https://doi.org/10.1038/s41467-024-50620-6" target="_blank" rel="noopener"><em>Nat. Commun.</em> 15, 6539 (2024)</a>.
+      </li>
+      <li>
+        <strong>Symmetrix-XL</strong> &mdash; Fu et al.,
+        <em>Train for Accuracy, Execute at Scale: Architecture-Preserving Inference for Equivariant Atomistic Foundation Models</em>,
+        <a href="https://arxiv.org/abs/2610.01036" target="_blank" rel="noopener">arXiv:2610.01036</a> (2026);
+        <a href="https://github.com/bonan-group/symmetrix-xl" target="_blank" rel="noopener">github.com/bonan-group/symmetrix-xl</a>;
+        <a href="https://github.com/wcwitt/symmetrix" target="_blank" rel="noopener">github.com/wcwitt/symmetrix</a>.
+      </li>
+      <li>
+        <strong>JAX-MD</strong> &mdash; Schoenholz &amp; Cubuk,
+        <em>JAX, M.D.: A Framework for Differentiable Physics</em>,
+        <a href="https://arxiv.org/abs/1912.04232" target="_blank" rel="noopener"><em>Adv. Neural Inf. Process. Syst.</em> 33, 11428 (2020)</a>;
+        <a href="https://github.com/jax-md/jax-md" target="_blank" rel="noopener">github.com/jax-md/jax-md</a>.
+      </li>
+      <li>
+        <strong>JAX-PME</strong> &mdash; Loche et al.,
+        <em>Fast and flexible long-range models for atomistic machine learning</em>,
+        <a href="https://doi.org/10.1063/5.0251713" target="_blank" rel="noopener"><em>J. Chem. Phys.</em> 162, 142501 (2025)</a>;
+        <a href="https://github.com/lab-cosmo/jax-pme" target="_blank" rel="noopener">github.com/lab-cosmo/jax-pme</a>.
+      </li>
+      <li>
+        <strong>P3M &amp; SPME</strong> &mdash; Hockney &amp; Eastwood,
+        <em>Computer Simulation Using Particles</em> (CRC Press, 1988);
+        Essmann et al., <em>A smooth particle mesh Ewald method</em>,
+        <a href="https://doi.org/10.1063/1.470117" target="_blank" rel="noopener"><em>J. Chem. Phys.</em> 103, 8577 (1995)</a>;
+        Deserno &amp; Holm, <em>How to mesh up Ewald sums. I.</em>,
+        <a href="https://doi.org/10.1063/1.477414" target="_blank" rel="noopener"><em>J. Chem. Phys.</em> 109, 7678 (1998)</a>.
+      </li>
+      <li>
+        <strong>r-RESPA &amp; Verlet lists</strong> &mdash; Tuckerman, Berne &amp; Martyna,
+        <em>Reversible multiple time scale molecular dynamics</em>,
+        <a href="https://doi.org/10.1063/1.463137" target="_blank" rel="noopener"><em>J. Chem. Phys.</em> 97, 1990 (1992)</a>;
+        Verlet, <em>Computer &ldquo;Experiments&rdquo; on Classical Fluids. I.</em>,
+        <a href="https://doi.org/10.1103/PhysRev.159.98" target="_blank" rel="noopener"><em>Phys. Rev.</em> 159, 98 (1967)</a>.
+      </li>
+      <li>
+        <strong>FlashAttention</strong> &mdash; Dao et al.,
+        <em>FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness</em>,
+        <a href="https://arxiv.org/abs/2205.14135" target="_blank" rel="noopener"><em>Adv. Neural Inf. Process. Syst.</em> 35, 16344 (2022)</a>.
+      </li>
+      <li>
+        <strong>OpenMM &amp; AMOEBA</strong> &mdash; Eastman et al.,
+        <em>OpenMM 8: Molecular Dynamics Simulation with Machine Learning Potentials</em>,
+        <a href="https://doi.org/10.1021/acs.jpcb.3c06662" target="_blank" rel="noopener"><em>J. Phys. Chem. B</em> 128, 109 (2024)</a>;
+        Ponder et al., <em>Current Status of the AMOEBA Polarizable Force Field</em>,
+        <a href="https://doi.org/10.1021/jp910674d" target="_blank" rel="noopener"><em>J. Phys. Chem. B</em> 114, 2549 (2010)</a>.
+      </li>
+    </ul>
+
+    <footer>
+      <div>Released under the MIT License</div>
+      <div class="foot-links">
+        <a href="../">Documentation</a>
+        <a href="https://github.com/general-molecular-simulations/so3lr" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </footer>
+  </main>
+
+  <div class="lightbox" id="lightbox" aria-hidden="true">
+    <img src="so3lr_progress_viral.png" alt="SO3LR Tauri GPU MD speed optimization (zoomed)">
+  </div>
+
+  <script>
+    // Copy buttons
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const el = document.getElementById(btn.dataset.copy);
+        if (!el) return;
+        try {
+          await navigator.clipboard.writeText(el.innerText);
+          const prev = btn.textContent;
+          btn.textContent = "Copied";
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch (_) {}
+      });
+    });
+
+    // Click-to-zoom lightbox
+    const heroImg = document.getElementById("hero-img");
+    const lightbox = document.getElementById("lightbox");
+    heroImg.addEventListener("click", () => lightbox.classList.add("open"));
+    lightbox.addEventListener("click", () => lightbox.classList.remove("open"));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") lightbox.classList.remove("open");
+    });
+
+    // Light/dark theme toggle matching so3lr.github.io
+    const root = document.documentElement;
+    const moon = document.getElementById("icon-moon");
+    const sun = document.getElementById("icon-sun");
+    function setTheme(dark) {
+      if (dark) {
+        root.setAttribute("data-theme", "dark");
+        moon.style.display = "none";
+        sun.style.display = "block";
+      } else {
+        root.removeAttribute("data-theme");
+        moon.style.display = "block";
+        sun.style.display = "none";
+      }
+    }
+    const saved = localStorage.getItem("so3lr-flash-theme");
+    setTheme(saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.getElementById("theme-toggle").addEventListener("click", () => {
+      const dark = root.getAttribute("data-theme") !== "dark";
+      setTheme(dark);
+      try { localStorage.setItem("so3lr-flash-theme", dark ? "dark" : "light"); } catch (_) {}
+    });
+
+    // Live GitHub repo facts (version tag, stars, forks) like MkDocs Material
+    (async () => {
+      const repo = "general-molecular-simulations/so3lr";
+      const fmt = (n) => n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n);
+      function show(id, text) {
+        const el = document.getElementById(id);
+        if (!el || !text) return;
+        el.querySelector(".val").textContent = text;
+        el.style.display = "inline-flex";
+      }
+      try {
+        const cached = sessionStorage.getItem("so3lr-gh-facts");
+        if (cached) {
+          const d = JSON.parse(cached);
+          show("gh-ver", d.ver);
+          show("gh-stars", d.stars);
+          show("gh-forks", d.forks);
+          return;
+        }
+        const [rRepo, rRel] = await Promise.all([
+          fetch(`https://api.github.com/repos/${repo}`),
+          fetch(`https://api.github.com/repos/${repo}/releases/latest`),
+        ]);
+        const data = {};
+        if (rRel.ok) {
+          const rel = await rRel.json();
+          if (rel.tag_name) data.ver = rel.tag_name;
+        }
+        if (rRepo.ok) {
+          const info = await rRepo.json();
+          if (typeof info.stargazers_count === "number") data.stars = fmt(info.stargazers_count);
+          if (typeof info.forks_count === "number") data.forks = fmt(info.forks_count);
+        }
+        show("gh-ver", data.ver);
+        show("gh-stars", data.stars);
+        show("gh-forks", data.forks);
+        if (data.ver || data.stars) {
+          try { sessionStorage.setItem("so3lr-gh-facts", JSON.stringify(data)); } catch (_) {}
+        }
+      } catch (_) {}
+    })();
+  </script>
+</body>
+</html>
