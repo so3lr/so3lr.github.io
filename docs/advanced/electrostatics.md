@@ -72,7 +72,7 @@ cycles (100 when unset, never with `kspace_npt_cycles: null`).
 
 - **Cell shape.** MD runs orthorhombic cells only. The
   [ASE calculator](#from-the-ase-calculator) takes any cell shape.
-- **Box size.** The [flash engine](../usage/md.md#when-flash-runs) takes
+- **Box size.** The [flash engine](../usage/speed.md#when-flash-runs) takes
   small boxes. On the neighbour-list engine every box length must be at least
   twice `lr_cutoff` (20 Å at the 10 Å k-space default). Unless you set
   `--lr-cutoff`, a smaller periodic box gets a cutoff of 0.45 × its smallest
@@ -80,11 +80,11 @@ cycles (100 when unset, never with `kspace_npt_cycles: null`).
   `--lr-cutoff` yourself, keep dispersion in k-space too, because `lr_cutoff`
   truncates the real-space dispersion. An `lr_cutoff` below 10 Å is accepted
   only with k-space electrostatics on. See [Box size](../usage/md.md#box-size).
-- **Engine.** The flash engine and the [CPU engine](../usage/cpu-engine.md)
+- **Engine.** The flash engine and the [CPU engine](../usage/speed.md#cpu-engine)
   run PME (electrostatics and dispersion) and 4-node P3M (electrostatics).
   Ewald, non-4-node P3M, an explicit `kspace_npt_cycles` and the dispersion
   tail correction run on the neighbour-list engine. See
-  [When flash runs](../usage/md.md#when-flash-runs).
+  [When flash runs](../usage/speed.md#when-flash-runs).
 - **Legacy model.** K-space has not been tested with the original `so3lr`
   model, which was trained with real-space electrostatics.
 
@@ -286,7 +286,7 @@ Per-candidate errors and timings go to the log file (`<input>_tune-kspace.log`,
 or `<settings>.log` with `--settings`), and the command prints a ready-to-run
 MD command and the equivalent settings keys.
 
-4-node PME and P3M tuning run on the [flash engine](../usage/md.md#when-flash-runs)
+4-node PME and P3M tuning run on the [flash engine](../usage/speed.md#when-flash-runs)
 whenever flash takes the structure. The partial charges come from flash, and
 each candidate is timed with flash force calls, one engine per cutoff and mesh
 shape. Changing the smearing does not change the work. With no per-edge arrays,

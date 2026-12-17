@@ -74,7 +74,7 @@ reported.
 
 ## `FlashCalculator`
 
-An ASE calculator on the [flash engine](../usage/md.md#md-engines): energy and
+An ASE calculator on the [flash engine](../usage/speed.md#engines): energy and
 forces only, faster than `So3lrCalculator` on large systems.
 
 ```python
@@ -102,11 +102,11 @@ It takes orthorhombic periodic cells, including cells shorter than twice the
 cutoffs (summed over their periodic images; see
 [Box size](../usage/md.md#box-size)), or no cell (`pbc=False`), on a GPU where
 flash runs (see
-[When flash runs](../usage/md.md#when-flash-runs)). Anything else raises an
+[When flash runs](../usage/speed.md#when-flash-runs)). Anything else raises an
 error that names the reason; `So3lrCalculator` takes any structure. Charge
 and spin come from `atoms.info`, as for `So3lrCalculator`. There is no
 stress. Its kernels run in the `strict`
-[kernel precision](../usage/md.md#kernel-precision).
+[kernel precision](../usage/speed.md#kernel-precision).
 
 ## `So3lrEngine`
 
@@ -152,7 +152,7 @@ compute it:
 
 | Backend | Takes |
 |---|---|
-| flash | Orthorhombic boxes, including ones shorter than twice the cutoffs, or no box, on a GPU where [flash runs](../usage/md.md#when-flash-runs). Long range in real space, PME, or 4-node P3M. |
+| flash | Orthorhombic boxes, including ones shorter than twice the cutoffs, or no box, on a GPU where [flash runs](../usage/speed.md#when-flash-runs). Long range in real space, PME, or 4-node P3M. |
 | neighbour lists (`to_jax_md`) | Orthorhombic boxes whose every length is at least twice the sum of the larger cutoff and `skin`, or no box. The lists are updated on the device and allocated again when they overflow. |
 | exact images (`So3lrCalculator` with `neighbor_backend="exact"`) | Any other box, triclinic or thin. The neighbour list is built on the CPU at every call. |
 
@@ -161,7 +161,7 @@ GPU, a setting it declines) or does not import, it is skipped without a
 message; check the `backend` attribute. Where flash fails while running, the
 engine warns and stops using it for good. `"flash"` raises an error where flash
 cannot run, and `"standard"` never uses flash, as `--engine` does for the CLI.
-`"cpu"` runs every call on the [CPU engine](../usage/cpu-engine.md) and raises
+`"cpu"` runs every call on the [CPU engine](../usage/speed.md#cpu-engine) and raises
 an error where it cannot run: it takes orthorhombic boxes at least twice the
 larger cutoff across, or no box without k-space, with the long range in real
 space, PME, or 4-node P3M. Build it before anything else in the process computes with JAX,

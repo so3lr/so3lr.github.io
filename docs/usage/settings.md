@@ -112,11 +112,11 @@ If both an alias and its canonical key are given, the canonical key wins.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `engine` | `auto` | `auto` / `flash` / `standard` / `cpu`. See [MD engines](md.md#md-engines). |
+| `engine` | `auto` | `auto` / `flash` / `standard` / `cpu`. See [Speed](speed.md#engines). |
 | `flash_mode` | `auto` | `auto` / `fast` / `default` / `lean` / `leanest` / `minimal`. |
 | `flash_devices` | `1` | Number of GPUs on one node to run flash on. |
-| `flash_kernels` | `auto` | `auto` / `pallas` / `cuda`. See [CUDA kernels](md.md#cuda-kernels). |
-| `verlet_skin` | `null` | Exact CUDA Verlet neighbor-list skin in Å (e.g. `0.8`; `null` or `0` = off). See [Verlet skin and r-RESPA](md.md#verlet-skin-and-r-respa). |
+| `flash_kernels` | `auto` | `auto` / `pallas` / `cuda`. See [CUDA kernels](speed.md#cuda-kernels). |
+| `verlet_skin` | `null` | Exact CUDA Verlet neighbor-list skin in Å (e.g. `0.8`; `null` or `0` = off). See [Verlet skin and r-RESPA](speed.md#verlet-skin-and-r-respa). |
 | `respa_lr` | `1` | Symplectic r-RESPA long-range/k-space interval on flash GPU (e.g. `2`; requires `md_steps % respa_lr == 0`; `nve`/`nvt`/`nvt-langevin`; `1` = off). |
 
 The buffer and cell-list keys above apply to the neighbour-list engine only.

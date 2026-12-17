@@ -132,7 +132,7 @@ observables: [nn_energy, partial_charges, electrostatic_energy]
 ```
 
 Values are written at each trajectory save step (every `md_steps`). Recording
-observables runs the [neighbour-list engine](../usage/md.md#md-engines) instead
+observables runs the [neighbour-list engine](../usage/speed.md#engines) instead
 of the flash engine.
 
 `--observable` takes only the names marked MD in the table above. The

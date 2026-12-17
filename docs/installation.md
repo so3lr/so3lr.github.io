@@ -10,7 +10,7 @@ Try SO3LR without any local installation using our
 - [uv](https://docs.astral.sh/uv/) 0.11.26 or newer
 
 SO3LR can be used either with CPU or with GPU. It runs much faster on GPU.
-Without a GPU, use the [CPU engine](usage/cpu-engine.md) for MD.
+Without a GPU, use the [CPU engine](usage/speed.md#cpu-engine) for MD.
 
 ## Install with uv
 
@@ -53,7 +53,7 @@ otherwise JAX finds a 0.10.2 plugin it cannot use and runs on the CPU.
 ## CUDA kernels
 
 On an NVIDIA GPU, the flash engine's fastest path runs on
-[CUDA kernels](usage/md.md#cuda-kernels), which SO3LR builds with `nvcc` on
+[CUDA kernels](usage/speed.md#cuda-kernels), which SO3LR builds with `nvcc` on
 first use. `nvcc` comes with the CUDA toolkit, not with JAX. SO3LR looks for it
 in `SO3LR_NVCC` (the full path to `nvcc`), then `$CUDA_HOME/bin`, the `PATH`
 and `/usr/local/cuda/bin`. Without it, flash runs on its Pallas kernels, and
@@ -62,7 +62,7 @@ CUDA_HOME)); Pallas kernels`.
 
 ## CPU engine
 
-On a machine without a GPU, the [CPU engine](usage/cpu-engine.md)
+On a machine without a GPU, the [CPU engine](usage/speed.md#cpu-engine)
 (`--engine cpu`) runs MD and geometry optimization on C++ kernels, which SO3LR
 builds with the system's C++ compiler on first use. On Linux, they need C++17
 with OpenMP and GCC 11 or newer (`SO3LR_CXX` picks another compiler). On

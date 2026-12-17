@@ -52,22 +52,22 @@ as the periodic CLI electrostatics default.
 
 #### Added
 
-- The [CPU engine](../usage/cpu-engine.md): `--engine cpu` for `so3lr nve`,
+- The [CPU engine](../usage/speed.md#cpu-engine): `--engine cpu` for `so3lr nve`,
   `nvt`, `nvt-langevin`, `npt` and `opt`, and `So3lrEngine(..., engine="cpu")`,
   on hand-written C++17 XLA FFI kernels for Linux x86-64 (OpenMP + AVX2) and
   macOS / Apple Silicon (native thread pool + ARM NEON and SME2). `--engine auto`
   never picks it; without a GPU, the log notes when `--engine cpu` applies.
-- Exact CUDA [Verlet neighbor-list skin](../usage/md.md#verlet-skin-and-r-respa)
+- Exact CUDA [Verlet neighbor-list skin](../usage/speed.md#verlet-skin-and-r-respa)
   (`--verlet-skin` / `verlet_skin`, e.g. `0.8` Å) for `nve`, `nvt`,
   `nvt-langevin` and `npt`, caching short-range neighbor lists with exact
   per-step forces (up to float rounding).
-- Single-VJP symplectic [r-RESPA](../usage/md.md#verlet-skin-and-r-respa)
+- Single-VJP symplectic [r-RESPA](../usage/speed.md#verlet-skin-and-r-respa)
   (`--respa-lr` / `respa_lr`, e.g. `2`) for `nve`, `nvt` and `nvt-langevin` on
   the flash GPU engine (single- and multi-GPU).
 - 4-node cubic B-spline Smooth PME (`p3m`) electrostatics across Flash GPU
   (CUDA, Pallas-Triton, JAX) and CPU C++ backends, plus Flash-accelerated
   `so3lr tune-ewald` for 4-node `p3m`.
-- Flash's [kernel precision](../usage/md.md#kernel-precision): `strict`
+- Flash's [kernel precision](../usage/speed.md#kernel-precision): `strict`
   (TF32×3) or `fast` (mixed-FP16 tensor cores). `SO3LR_FLASH_PRECISION`,
   `SO3LR_CUDA_PRECISION` and `SO3LR_PALLAS_PRECISION` override the defaults.
 
@@ -213,7 +213,7 @@ with the SO3LR Tauri models.
   GPU of compute capability 9.0, a `so3lr-tauri-m` force call is 3.3× faster
   than on the Pallas kernels. `--flash-kernels` / `flash_kernels` /
   `FlashCalculator(flash_kernels=)` chooses `auto`, `pallas` or `cuda`. See
-  [CUDA kernels](../usage/md.md#cuda-kernels).
+  [CUDA kernels](../usage/speed.md#cuda-kernels).
 - Semi-isotropic NPT on the flash engine.
 - Small periodic boxes on the flash engine, down to about 1 Å across. Before,
   flash needed about 30 Å at the default 12 Å `lr_cutoff`, and a smaller box

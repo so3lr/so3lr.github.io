@@ -227,17 +227,17 @@ them in a [settings file](settings.md).
 
 ### Engine
 
-See [MD engines](md.md#md-engines). `opt` and `eval` take these flags too
+See [Speed](speed.md#engines). `opt` and `eval` take these flags too
 (for `eval`, see [Choosing the engine](evaluation.md#choosing-the-engine));
 `tune-ewald` takes `--engine` only.
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--engine` | `auto` | `auto`, `flash`, `standard` or `cpu` (the [CPU engine](cpu-engine.md), for the MD commands and `opt`; `auto` never picks it, and `eval` and `tune-ewald` do not take it). |
+| `--engine` | `auto` | `auto`, `flash`, `standard` or `cpu` (the [CPU engine](speed.md#cpu-engine), for the MD commands and `opt`; `auto` never picks it, and `eval` and `tune-ewald` do not take it). |
 | `--flash-mode` | `auto` | `fast`, `default`, `lean`, `leanest` or `minimal` (fastest first); `auto` picks the fastest that fits in memory. |
 | `--flash-devices` | `1` | Number of GPUs on one node to run flash on. |
-| `--flash-kernels` | `auto` | `auto`, `pallas` or `cuda`: flash's [CUDA kernels](md.md#cuda-kernels) on an NVIDIA GPU of compute capability 8.0 or newer that holds the model's tiles, with `nvcc`; `auto` falls back to the Pallas kernels where they do not apply or fit. |
-| `--verlet-skin` | `None` | Exact CUDA Verlet neighbor-list skin in Å (MD only, e.g. `0.8`; see [Verlet skin and r-RESPA](md.md#verlet-skin-and-r-respa)). |
+| `--flash-kernels` | `auto` | `auto`, `pallas` or `cuda`: flash's [CUDA kernels](speed.md#cuda-kernels) on an NVIDIA GPU of compute capability 8.0 or newer that holds the model's tiles, with `nvcc`; `auto` falls back to the Pallas kernels where they do not apply or fit. |
+| `--verlet-skin` | `None` | Exact CUDA Verlet neighbor-list skin in Å (MD only, e.g. `0.8`; see [Verlet skin and r-RESPA](speed.md#verlet-skin-and-r-respa)). |
 | `--respa-lr` | `1` | Symplectic r-RESPA interval for long-range and k-space forces on flash GPU (MD only, `nve`/`nvt`/`nvt-langevin`, e.g. `2`; requires `--md-steps` divisible by `--respa-lr`). |
 
 ### Thermostat — `nvt` and `npt`
@@ -392,7 +392,7 @@ With k-space on, the header lists the method, smearing and mesh, and a
 `Long range: …` line says which [defaults](#long-range-defaults) were chosen for
 the structure. It continues with the full merged settings (which can be pasted
 back into a settings file), the JAX backend and devices, and the
-[engine](md.md#md-engines) used. The model is logged under the name you gave it, so pass a dated name such
+[engine](speed.md#engines) used. The model is logged under the name you gave it, so pass a dated name such
 as `so3lr-tauri-m-2606` to identify the release.
 
 Please attach the header when reporting a problem.
@@ -442,7 +442,7 @@ so3lr opt --input geometry.xyz --output min.xyz \
 
 One simulation runs on one GPU, except that the flash engine can spread it
 over several GPUs of a node with `--flash-devices` (see
-[MD engines](md.md#flash-options)). A folder made by `so3lr start` can be
+[Flash options](speed.md#flash-options)). A folder made by `so3lr start` can be
 submitted as it is, with `sbatch run.sh` from the folder (add `#SBATCH` lines
 to its `run.sh`; see [Run bundles](terminal-ui.md#run-bundles)). Otherwise:
 
@@ -512,10 +512,10 @@ own.
 | `XLA_PYTHON_CLIENT_PREALLOCATE=false` | Allocate memory on demand, which suits a shared GPU but is slower. |
 | `CUDA_VISIBLE_DEVICES` | GPUs visible to the process. |
 | `JAX_PLATFORMS=cpu` | Force CPU even when a GPU is available. |
-| `SO3LR_CUDA_CACHE` | Where flash's [CUDA kernels](md.md#cuda-kernels) are built (default `~/.cache/so3lr/flash_cuda`). |
+| `SO3LR_CUDA_CACHE` | Where flash's [CUDA kernels](speed.md#cuda-kernels) are built (default `~/.cache/so3lr/flash_cuda`). |
 | `SO3LR_NVCC`, `CUDA_HOME` | Locate `nvcc` for the CUDA kernels (`SO3LR_NVCC` is the path to `nvcc` itself); tried before the `PATH` and `/usr/local/cuda`. |
-| `SO3LR_FLASH_PRECISION` | `fast` or `strict`: flash's [kernel precision](md.md#kernel-precision) for every command, in place of each command's default. `SO3LR_CUDA_PRECISION` and `SO3LR_PALLAS_PRECISION` set it for one kind of kernels. |
-| `SO3LR_CPU_THREADS`, `SO3LR_CXX`, ... | The [CPU engine](cpu-engine.md#environment-variables)'s threads, compiler and caches. |
+| `SO3LR_FLASH_PRECISION` | `fast` or `strict`: flash's [kernel precision](speed.md#kernel-precision) for every command, in place of each command's default. `SO3LR_CUDA_PRECISION` and `SO3LR_PALLAS_PRECISION` set it for one kind of kernels. |
+| `SO3LR_CPU_THREADS`, `SO3LR_CXX`, ... | The [CPU engine](speed.md#cpu-environment-variables)'s threads, compiler and caches. |
 | `SO3LR_JOURNAL=0` | Write no [run journal](terminal-ui.md#run-journal). |
 | `SO3LR_NO_UPDATE_CHECK` | Any value other than empty or `0` turns off the [release notice](terminal-ui.md#release-notices); it is also off when `CI` is set. |
 | `NO_COLOR` | No terminal colours, like `--no-color`. |

@@ -38,8 +38,8 @@ read it first.
 - [Command line](https://so3lr.github.io/usage/cli.md): every command and flag, the long-range defaults, `so3lr resume`, exit codes, log file contents, SLURM and GPU environment variables.
 - [Guided setup and monitoring](https://so3lr.github.io/usage/terminal-ui.md): `so3lr start` (also `--input ... --print` without prompts), run folders and `run.sh`, the live display, run journals, `so3lr show` (`--json` for scripts).
 - [Settings file](https://so3lr.github.io/usage/settings.md): every YAML key with defaults. Features with no command-line flag are set only here.
-- [Molecular dynamics](https://so3lr.github.io/usage/md.md): ensembles, the flash and neighbour-list engines, flash's CUDA kernels, kernel precision (`fast` for thermostatted MD, `strict` otherwise), exact Verlet skin (`--verlet-skin`), symplectic r-RESPA (`--respa-lr`), the box-size rule, trajectory files, restarts, frozen atoms, trajectory subsetting, stability monitoring.
-- [CPU engine](https://so3lr.github.io/usage/cpu-engine.md): `--engine cpu` and `So3lrEngine(engine="cpu")` for MD and optimization on Linux x86-64 and Apple Silicon without a GPU (never picked by `--engine auto`), what it runs, threads, environment variables.
+- [Molecular dynamics](https://so3lr.github.io/usage/md.md): ensembles, flexible-cell NPT, the box-size rule, trajectory files, restarts, frozen atoms, trajectory subsetting, stability monitoring.
+- [Speed](https://so3lr.github.io/usage/speed.md): fast GPU and CPU recipes, flash CUDA/Pallas kernels, kernel precision (`fast` for thermostatted MD, `strict` otherwise), exact Verlet skin (`--verlet-skin`), symplectic r-RESPA (`--respa-lr`), multi-GPU scaling (`--flash-devices`), and the C++ CPU engine (`--engine cpu` for Linux x86-64 and Apple Silicon).
 - [ASE calculator](https://so3lr.github.io/usage/ase.md): the Python interface, `So3lrCalculator`.
 - [Dataset evaluation](https://so3lr.github.io/usage/evaluation.md): `so3lr eval`, metrics and prediction output.
 

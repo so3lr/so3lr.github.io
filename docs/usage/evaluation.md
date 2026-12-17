@@ -138,7 +138,7 @@ three directions. See [Long-range defaults](cli.md#long-range-defaults) and
 
 ## Choosing the engine
 
-`so3lr eval` and `so3lr opt` run on the [flash engine](md.md#md-engines)
+`so3lr eval` and `so3lr opt` run on the [flash engine](speed.md#engines)
 wherever it computes what is asked, as MD does, and take the same `--engine`,
 `--flash-mode`, `--flash-kernels` and `--flash-devices` flags. The log's
 `Engine:` line says which engine ran and, after a fallback, why.
@@ -187,7 +187,7 @@ only to the neighbour-list model.
 | `--kspace-electrostatics` | `auto` | `auto` (P3M when every structure is periodic; off for the original `so3lr` model), `none`, `ewald`, `pme` or `p3m`, with `--kspace-smearing` (`2.0`), `--kspace-spacing` (`1.55`, or 0.775 × a given smearing) and `--kspace-interp-nodes` (`4`). |
 | `--kspace-dispersion` | `auto` | `auto`, `none`, `ewald` or `pme`, with `--kspace-dispersion-smearing` (`2.0`), `--kspace-dispersion-spacing` (`3.0`) and `--kspace-dispersion-interp-nodes` (`4`). |
 | `--engine` | `auto` | `auto`, `flash` or `standard`; see [Choosing the engine](#choosing-the-engine). |
-| `--flash-mode`, `--flash-kernels`, `--flash-devices` | `auto`, `auto`, `1` | As for [MD](md.md#flash-options). |
+| `--flash-mode`, `--flash-kernels`, `--flash-devices` | `auto`, `auto`, `1` | As for [Speed](speed.md#flash-options). |
 | `--jit-compile` / `--no-jit-compile` | on | Disable when debugging shape errors. |
 | `--overwrite` / `--no-overwrite` | refuse | Replace existing output files. |
 | `--log-file` | `<save-to>` with `.log` | Console only when there is no `--save-to`. |
