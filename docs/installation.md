@@ -64,9 +64,11 @@ CUDA_HOME)); Pallas kernels`.
 
 On a machine without a GPU, the [CPU engine](usage/cpu-engine.md)
 (`--engine cpu`) runs MD and geometry optimization on C++ kernels, which SO3LR
-builds with the system's C++ compiler on first use. They need C++17 with OpenMP:
-GCC 11 or newer. `SO3LR_CXX` picks another compiler. Apple's clang has no OpenMP,
-so on macOS the kernels run on one thread.
+builds with the system's C++ compiler on first use. On Linux, they need C++17
+with OpenMP and GCC 11 or newer (`SO3LR_CXX` picks another compiler). On
+macOS / Apple Silicon, stock Apple Clang builds them with a native C++ thread
+pool, ARM NEON, and SME2 acceleration — no Homebrew or external OpenMP library
+is required.
 
 ## Verify it works
 

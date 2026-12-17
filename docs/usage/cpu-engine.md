@@ -1,14 +1,10 @@
 # CPU engine
 
 `--engine cpu` runs SO3LR's molecular dynamics and geometry optimization on CPUs, with
-hand-written C++/OpenMP kernels that JAX calls through XLA's FFI. It computes the same energy and
+hand-written C++ kernels (OpenMP + AVX2 on Linux x86-64; native thread pool + ARM NEON/SME2 on
+Apple Silicon) that JAX calls through XLA's FFI. It computes the same energy and
 forces as the [other engines](md.md#md-engines): in `float64` it matches the neighbour-list
-engine to rounding, and in `float32` its results repeat bit for bit from run to run, whatever the
-number of threads.
-
-!!! note "Added after v0.2.0"
-    The CPU engine is on `main` and not in the v0.2.0 release: install
-    from a checkout ([Install with uv](../installation.md#install-with-uv)).
+engine to rounding, and in `float32` its multi-threaded results repeat bit for bit across thread counts.
 
 Use it on machines without a GPU. On one CPU node, `so3lr-tauri-m` runs
 1,536 atoms of water 63× faster than `--engine standard`, and takes 2.6 to 1.4 µs per atom and
@@ -39,7 +35,7 @@ from so3lr import So3lrEngine
 
 atoms = read("box.xyz")
 engine = So3lrEngine(atoms.numbers, model="so3lr-tauri-m", engine="cpu", lr_cutoff=10.0,
-                     kspace_electrostatics="pme", kspace_dispersion="pme")
+                     kspace_electrostatics="p3m", kspace_dispersion="pme")
 energy, forces = engine(atoms.positions, atoms.cell[:])
 ```
 
@@ -49,9 +45,10 @@ Build the engine before anything else in the process computes with JAX, or set
 
 The first run compiles the kernels with the system's C++ compiler. This takes about half a minute
 per model on a many-core node and a few minutes on a few cores, once. The library is cached in
-`~/.cache/so3lr/flash_cpu` (`SO3LR_CPU_CACHE`). The kernels need C++17 with OpenMP and GCC 11 or
-newer; `SO3LR_CXX` picks the compiler. On macOS, Apple's clang builds them without OpenMP, so they
-run on one thread.
+`~/.cache/so3lr/flash_cpu` (`SO3LR_CPU_CACHE`). On Linux, the kernels need C++17 with OpenMP and
+GCC 11 or newer (`SO3LR_CXX` picks the compiler). On macOS / Apple Silicon, stock Apple Clang builds
+them with a native C++ thread pool, ARM NEON vectorization, and (on SME2-capable chips) SME2 matrix
+acceleration — no Homebrew or external OpenMP library is needed.
 
 ### What it runs
 
@@ -61,10 +58,10 @@ run on one thread.
 - Orthorhombic boxes at least twice the larger cutoff across, or no box. With the
   [long-range defaults](cli.md#long-range-defaults), a box under 20 Å gets a cutoff that fits it.
   Under NPT, a box that shrinks below the limit stops the run after writing a restart file.
-- Long range in real space or with PME.
+- Long range in real space, PME, or 4-node P3M.
 
-It does not run Ewald or P3M, observables, enhanced sampling, the cylinder restraint,
-`--flash-devices` above 1, `so3lr eval`, `tune-ewald` or `So3lrCalculator`. Outside what it runs,
+It does not run Ewald, observables, enhanced sampling, the cylinder restraint,
+`--flash-devices` above 1, `--verlet-skin`, `--respa-lr`, `so3lr eval`, `tune-ewald` or `So3lrCalculator`. Outside what it runs,
 `--engine cpu` stops with the reason before building anything. It never falls back to another
 engine.
 
@@ -82,7 +79,7 @@ engine.
 
 ## Performance
 
-Liquid water, `so3lr nvt --engine cpu` with the command line's defaults (`float32` model with a
+Liquid water, `so3lr nvt --engine cpu` (`float32` model with a
 `float64` MD state, PME electrostatics and dispersion at 10 Å), on one CPU node, µs per atom
 and MD step:
 
@@ -115,5 +112,6 @@ kernels.
 | `SO3LR_CPU_CACHE` | Where the compiled kernels go (default `~/.cache/so3lr/flash_cpu`). |
 | `SO3LR_CPU_COMPILE_CACHE` | A directory for JAX's persistent compilation cache, so a new process starts faster. |
 | `SO3LR_CPU_KEEP_MEMORY` | `0` leaves glibc's malloc as it is (default: freed memory is kept, with one arena). |
+| `SO3LR_CPU_SME` | `0` / `false` / `off` disables ARMv9 SME2 matrix kernels on SME2-capable Apple Silicon (auto-detected by default). |
 | `MALLOC_ARENA_MAX=1` | Needed only where JAX starts before the engine is built from Python. |
 | `OMP_WAIT_POLICY`, `GOMP_SPINCOUNT` | `PASSIVE` and `10000` unless set: OpenMP's threads spin briefly, then sleep between calls. |

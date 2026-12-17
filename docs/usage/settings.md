@@ -97,7 +97,7 @@ If both an alias and its canonical key are given, the canonical key wins.
 |---|---|---|
 | `model_path` (`model`) | `so3lr-tauri-m-2606` | Bundled name or path. See [Models](../models.md). |
 | `precision` | `mixed` | `float32` or `float64` throughout, or `mixed`: a float32 model around a float64 MD state (positions, momenta, box, energy sums). |
-| `lr_cutoff` | 10 Å with PME on a periodic structure, else 12 Å | Long-range cutoff in Å; use `100` for gas phase. A cell too small for 10 Å gets 0.45 × its smallest height (see [Long-range defaults](cli.md#long-range-defaults)). |
+| `lr_cutoff` | 10 Å with k-space on a periodic structure, else 12 Å | Long-range cutoff in Å; use `100` for gas phase. A cell too small for 10 Å gets 0.45 × its smallest height (see [Long-range defaults](cli.md#long-range-defaults)). |
 | `dispersion_damping` | `2.0` | Dispersion switches off starting at `lr_cutoff - dispersion_damping` Å. |
 | `total_charge` | `0` | Total charge of the system. |
 | `num_unpaired_electrons` (`spin`) | `0` | Number of unpaired electrons (multiplicity − 1). |
@@ -116,6 +116,8 @@ If both an alias and its canonical key are given, the canonical key wins.
 | `flash_mode` | `auto` | `auto` / `fast` / `default` / `lean` / `leanest` / `minimal`. |
 | `flash_devices` | `1` | Number of GPUs on one node to run flash on. |
 | `flash_kernels` | `auto` | `auto` / `pallas` / `cuda`. See [CUDA kernels](md.md#cuda-kernels). |
+| `verlet_skin` | `null` | Exact CUDA Verlet neighbor-list skin in Å (e.g. `0.8`; `null` or `0` = off). See [Verlet skin and r-RESPA](md.md#verlet-skin-and-r-respa). |
+| `respa_lr` | `1` | Symplectic r-RESPA long-range/k-space interval on flash GPU (e.g. `2`; requires `md_steps % respa_lr == 0`; `nve`/`nvt`/`nvt-langevin`; `1` = off). |
 
 The buffer and cell-list keys above apply to the neighbour-list engine only.
 
@@ -185,12 +187,12 @@ See [Freezing atoms](md.md#freezing-atoms) for an example.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `kspace_electrostatics` | `auto` | `auto` (PME on a fully periodic structure, off otherwise and for the original `so3lr` model) / `none` / `ewald` / `pme` / `p3m`. |
+| `kspace_electrostatics` | `auto` | `auto` (P3M on a fully periodic structure, off otherwise and for the original `so3lr` model) / `none` / `ewald` / `pme` / `p3m`. |
 | `kspace_smearing` | `2.0` | Smearing width, Å. |
 | `kspace_spacing` | `1.55` | Grid spacing, Å: `1.0` below a 10 Å cutoff, and 0.775 × `kspace_smearing` when only the smearing is set. |
 | `kspace_interp_nodes` | `4` | Interpolation nodes for PME/P3M. |
 | `kspace_npt_cycles` | `100` | Under NPT, rebuild the grid every N cycles (`null`: never); setting it moves the run off the flash engine. |
-| `kspace_remove_net_force` | `true` | MD and `opt` subtract the mean force whenever a k-space term (electrostatics or dispersion) is on, so the box does not drift. `false` keeps the model's forces and keeps a restart's centre-of-mass motion. Single points always keep the model's forces. See [Net force](../advanced/electrostatics.md#net-force). |
+| `kspace_remove_net_force` | `true` | MD and `opt` remove the k-space net force in a mass-weighted way whenever a k-space term (electrostatics or dispersion) is on, so the box does not drift and no spurious internal heating is added. `false` keeps the model's forces and keeps a restart's centre-of-mass motion. Single points always keep the model's forces. See [Net force](../advanced/electrostatics.md#net-force). |
 
 A k-space key left out of the file is `auto`; `none`, or an explicit `null`,
 turns the term off. See [Long-range defaults](cli.md#long-range-defaults) and
@@ -238,7 +240,7 @@ See [Enhanced sampling](../advanced/enhanced-sampling.md).
 ## tune-ewald search ranges
 
 `so3lr tune-ewald --settings tune.yaml` reads the model and k-space keys
-above (`auto` means PME there, since `tune-ewald` takes periodic structures
+above (`auto` means P3M there, since `tune-ewald` takes periodic structures
 only), plus these search ranges:
 
 | Key | Default | Meaning |

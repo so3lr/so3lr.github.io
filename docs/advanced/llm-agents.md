@@ -24,10 +24,11 @@ UNITS AND DEFAULTS
 - Use dt = 0.5 fs. SO3LR has no SHAKE/RATTLE, so X-H stretches are
   integrated explicitly. Do not use 2 fs.
 - energy_drift_threshold is meV/atom/ps (default 0.1), not eV/atom.
-- PERIODIC structures (pbc in all three axes) get PME for
-  electrostatics AND dispersion by default in the CLI (MD, opt, eval,
+- PERIODIC structures (pbc in all three axes) get P3M for
+  electrostatics AND PME for dispersion by default in the CLI (MD, opt, eval,
   --settings), with lr_cutoff 10 A (smaller for a cell under 20 A),
-  2 A smearing, 1.55 A mesh. --kspace-electrostatics none
+  2 A smearing, 1.55 A mesh (--kspace-electrostatics pme reproduces the
+  v0.2.0 / paper setup). --kspace-electrostatics none
   --kspace-dispersion none (YAML: none or explicit null) turns it off;
   a YAML k-space key left out means auto.
 - Exception: for the original so3lr model (and models fine-tuned
@@ -94,6 +95,10 @@ WILL NOT WORK
   small periodic box gets a cutoff that fits it. Otherwise lower
   --lr-cutoff and keep both terms in k-space (the periodic default),
   or use the ASE calculator.
+- --respa-lr (symplectic r-RESPA) does NOT work with NPT (MTK needs
+  the full virial every step), fixed atoms, or enhanced sampling, and
+  requires md_steps divisible by respa_lr. --verlet-skin works in nve,
+  nvt, nvt-langevin, and npt (CUDA flash kernels only).
 - A slab or wire (mixed pbc) in the CLI: usage error, exit 2.
 - NPT on a non-periodic structure (it needs a cell). Fully
   anisotropic NPT coupling is rejected; semi-isotropic is

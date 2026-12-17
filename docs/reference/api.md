@@ -83,7 +83,7 @@ FlashCalculator(
     lr_cutoff=12.0,
     dispersion_damping=2.0,
     precision=None,                            # as So3lrCalculator
-    kspace_electrostatics=None,                # None | 'pme'
+    kspace_electrostatics=None,                # None | 'pme' | 'p3m'
     kspace_smearing=None,
     kspace_spacing=None,
     kspace_dispersion=None,                    # None | 'pme'
@@ -152,7 +152,7 @@ compute it:
 
 | Backend | Takes |
 |---|---|
-| flash | Orthorhombic boxes, including ones shorter than twice the cutoffs, or no box, on a GPU where [flash runs](../usage/md.md#when-flash-runs). Long range in real space or PME. |
+| flash | Orthorhombic boxes, including ones shorter than twice the cutoffs, or no box, on a GPU where [flash runs](../usage/md.md#when-flash-runs). Long range in real space, PME, or 4-node P3M. |
 | neighbour lists (`to_jax_md`) | Orthorhombic boxes whose every length is at least twice the sum of the larger cutoff and `skin`, or no box. The lists are updated on the device and allocated again when they overflow. |
 | exact images (`So3lrCalculator` with `neighbor_backend="exact"`) | Any other box, triclinic or thin. The neighbour list is built on the CPU at every call. |
 
@@ -164,7 +164,7 @@ cannot run, and `"standard"` never uses flash, as `--engine` does for the CLI.
 `"cpu"` runs every call on the [CPU engine](../usage/cpu-engine.md) and raises
 an error where it cannot run: it takes orthorhombic boxes at least twice the
 larger cutoff across, or no box without k-space, with the long range in real
-space or PME. Build it before anything else in the process computes with JAX,
+space, PME, or 4-node P3M. Build it before anything else in the process computes with JAX,
 and set `JAX_PLATFORMS=cpu` on a machine with a GPU.
 The `backend` attribute names the backend of the last call. Under a barostat,
 flash is laid out once more with NPT's margin when the box first moves, so
@@ -177,20 +177,20 @@ compiles.
 | `kspace_electrostatics` | `ewald`, `pme` or `p3m`; `None` keeps electrostatics in real space up to `lr_cutoff`. Smearing and spacing default to 4.0 Å and 2.0 Å. |
 | `kspace_dispersion` | `pme` or `ewald`; `None` keeps dispersion in real space up to `lr_cutoff`. Smearing and spacing default to 2.0 Å and 3.0 Å. |
 | `kspace_*_smearing`, `kspace_*_spacing` | Only with the matching k-space method; given alone they raise an error. |
-| `engine` | `auto`, `flash`, `standard` or `cpu`, as above. Flash and the CPU engine take PME only, so Ewald and P3M run on the other two backends. |
+| `engine` | `auto`, `flash`, `standard` or `cpu`, as above. Flash and the CPU engine take PME and 4-node P3M, so Ewald runs on the other two backends. |
 | `skin` | Neighbour-list skin, Å. The lists are updated at every call either way. |
 | `matmul_precision` | What the model's matrix products run in; `"highest"` is full float32. |
 
-Unlike `so3lr md`, the engine does not switch PME on for a periodic box: pass
-`kspace_electrostatics="pme"` (and `kspace_dispersion="pme"`) for the long
+Unlike `so3lr md`, the engine does not switch k-space on for a periodic box: pass
+`kspace_electrostatics="p3m"` (and `kspace_dispersion="pme"`) for the long
 range MD uses by default, and its smearing and spacing to match the CLI's.
 
 K-space dispersion is refused on a box that only the exact images take (a
 triclinic or thin cell), since those have no dispersion in k-space.
 
-The forces are the model's: with PME, they keep its small net force (see
-[Net force](../advanced/electrostatics.md#net-force)). Subtract the mean
-force yourself if your integrator does not remove centre-of-mass motion.
+The forces are the model's: with PME/P3M, they keep the small mesh net force (see
+[Net force](../advanced/electrostatics.md#net-force)). Remove the net force
+yourself if your integrator does not remove centre-of-mass motion.
 
 The engine pickles as its constructor arguments, so a host that serializes
 its force objects gets a copy that compiles again at its first call.

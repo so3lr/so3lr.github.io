@@ -18,7 +18,8 @@ used.
 
 Labels are assumed to be in eV and Å. Without a cell, the default long-range
 cutoff is 12 Å; for gas-phase molecules, use `--lr-cutoff 100`, otherwise
-electrostatics and dispersion are truncated. Periodic datasets get PME by
+electrostatics and dispersion are truncated. Periodic datasets get k-space
+(P3M electrostatics and PME dispersion) by
 default, except with the original `so3lr` model (see below).
 
 The legacy `so3lr` model was not trained on energies, so compare only energy
@@ -117,7 +118,7 @@ For more in-depth evaluation using Python, check out the
 ## Periodic datasets
 
 When every structure in the file is periodic along all three axes, `eval`
-uses PME for electrostatics and dispersion by default, with a 10 Å cutoff,
+uses P3M for electrostatics and PME for dispersion by default, with a 10 Å cutoff,
 2 Å smearing and a 1.55 Å mesh. Unlike MD, it does not shorten the cutoff for a
 small cell, since it sums over the periodic images. A file that mixes periodic
 and non-periodic structures stays in real space, and so does the original
@@ -162,7 +163,7 @@ With `--engine auto`, `eval` also falls back to the neighbour-list model when:
 - the dataset has more than 16 different sets of atoms (atomic numbers in
   order), since flash builds and compiles an engine for each. The
   neighbour-list model compiles once for the whole dataset;
-- a setting is one flash declines in MD too, such as Ewald or P3M.
+- a setting is one flash declines in MD too, such as Ewald or non-4-node P3M.
 
 `--engine flash` raises instead of falling back, and runs any number of sets
 of atoms. Flash evaluates one structure at a time, so `--batch-size` applies
@@ -177,13 +178,13 @@ only to the neighbour-list model.
 | `--targets` | `forces,dipole_vec,hirshfeld_ratios` | Comma-separated properties. |
 | `--batch-size` | `1` | Structures per batch. Raise it (16–64 on a GPU) for many small, similarly-sized structures. |
 | `--model` | `so3lr-tauri-m-2606` | Bundled name or path. |
-| `--lr-cutoff` | `10.0` with PME, else `12.0` | Use `100` for gas phase. |
+| `--lr-cutoff` | `10.0` with k-space, else `12.0` | Use `100` for gas phase. |
 | `--dispersion-damping` | `2.0` | Dispersion switches off from `lr_cutoff - dispersion_damping` Å. |
 | `--precision` | `mixed` | `float32`, `mixed` or `float64`; `float64` for tight comparisons. |
 | `--total-charge`, `--spin` | from file | Override per-structure values. |
 | `--charge-embed-total-charge` | follows the charge | Charge seen by the charge embedding only. |
 | `--charge-equilibration-total-charge` | follows the charge | Charge that charge equilibration conserves to. |
-| `--kspace-electrostatics` | `auto` | `auto` (PME when every structure is periodic; off for the original `so3lr` model), `none`, `ewald`, `pme` or `p3m`, with `--kspace-smearing` (`2.0`), `--kspace-spacing` (`1.55`, or 0.775 × a given smearing) and `--kspace-interp-nodes` (`4`). |
+| `--kspace-electrostatics` | `auto` | `auto` (P3M when every structure is periodic; off for the original `so3lr` model), `none`, `ewald`, `pme` or `p3m`, with `--kspace-smearing` (`2.0`), `--kspace-spacing` (`1.55`, or 0.775 × a given smearing) and `--kspace-interp-nodes` (`4`). |
 | `--kspace-dispersion` | `auto` | `auto`, `none`, `ewald` or `pme`, with `--kspace-dispersion-smearing` (`2.0`), `--kspace-dispersion-spacing` (`3.0`) and `--kspace-dispersion-interp-nodes` (`4`). |
 | `--engine` | `auto` | `auto`, `flash` or `standard`; see [Choosing the engine](#choosing-the-engine). |
 | `--flash-mode`, `--flash-kernels`, `--flash-devices` | `auto`, `auto`, `1` | As for [MD](md.md#flash-options). |

@@ -56,11 +56,16 @@ neighbour-list engine (see
 [Molecular dynamics](usage/md.md#when-flash-runs)). On the MI355X, flash needs
 `XLA_FLAGS="--xla_gpu_enable_command_buffer="` in the environment.
 
-A periodic structure gets PME for electrostatics and dispersion by default,
-with a 10 Å cutoff (`--kspace-electrostatics none --kspace-dispersion none`
-turns it off). The original `so3lr` model keeps real space at 12 Å, as in v0.1.0.
+A periodic structure gets P3M for electrostatics and PME for dispersion by default,
+with a 10 Å cutoff (`--kspace-electrostatics pme` reproduces the `v0.2.0` / paper
+setup; `--kspace-electrostatics none --kspace-dispersion none` turns k-space off).
+The original `so3lr` model keeps real space at 12 Å, as in v0.1.0.
 Without a cell, the cutoff is 12 Å; for gas-phase simulations,
 we suggest using `--lr-cutoff 100`.
+
+For maximum throughput, add `--verlet-skin 0.8 --respa-lr 2` on GPUs
+([Verlet skin and r-RESPA](usage/md.md#verlet-skin-and-r-respa)), or
+`--engine cpu` on CPUs ([CPU engine](usage/cpu-engine.md)).
 
 Geometry optimization and the other ensembles work the same way:
 

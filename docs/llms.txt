@@ -12,8 +12,8 @@
 
 Key facts an agent is likely to get wrong, because they differ from other
 MD codes: pressure is in bar; timesteps are in femtoseconds and should be
-0.5 fs (there is no SHAKE/RATTLE); the command line uses PME for
-electrostatics and dispersion on periodic structures by default, with a 10 Å
+0.5 fs (there is no SHAKE/RATTLE); the command line uses P3M for
+electrostatics and PME for dispersion on periodic structures by default, with a 10 Å
 `lr_cutoff` (`none` turns k-space off; the original `so3lr` model keeps real
 space at 12 Å), while molecules in vacuum default to
 12 Å and must be raised to 100; on the neighbour-list engine, a periodic box
@@ -38,8 +38,8 @@ read it first.
 - [Command line](https://so3lr.github.io/usage/cli.md): every command and flag, the long-range defaults, `so3lr resume`, exit codes, log file contents, SLURM and GPU environment variables.
 - [Guided setup and monitoring](https://so3lr.github.io/usage/terminal-ui.md): `so3lr start` (also `--input ... --print` without prompts), run folders and `run.sh`, the live display, run journals, `so3lr show` (`--json` for scripts).
 - [Settings file](https://so3lr.github.io/usage/settings.md): every YAML key with defaults. Features with no command-line flag are set only here.
-- [Molecular dynamics](https://so3lr.github.io/usage/md.md): ensembles, the flash and neighbour-list engines, flash's CUDA kernels and kernel precision (`fast` for thermostatted MD, `strict` otherwise), the box-size rule, trajectory files, restarts, frozen atoms, trajectory subsetting, stability monitoring.
-- [CPU engine](https://so3lr.github.io/usage/cpu-engine.md): `--engine cpu` and `So3lrEngine(engine="cpu")` for MD and optimization without a GPU (never picked by `--engine auto`), what it runs, threads, environment variables.
+- [Molecular dynamics](https://so3lr.github.io/usage/md.md): ensembles, the flash and neighbour-list engines, flash's CUDA kernels, kernel precision (`fast` for thermostatted MD, `strict` otherwise), exact Verlet skin (`--verlet-skin`), symplectic r-RESPA (`--respa-lr`), the box-size rule, trajectory files, restarts, frozen atoms, trajectory subsetting, stability monitoring.
+- [CPU engine](https://so3lr.github.io/usage/cpu-engine.md): `--engine cpu` and `So3lrEngine(engine="cpu")` for MD and optimization on Linux x86-64 and Apple Silicon without a GPU (never picked by `--engine auto`), what it runs, threads, environment variables.
 - [ASE calculator](https://so3lr.github.io/usage/ase.md): the Python interface, `So3lrCalculator`.
 - [Dataset evaluation](https://so3lr.github.io/usage/evaluation.md): `so3lr eval`, metrics and prediction output.
 
