@@ -41,6 +41,78 @@ from the s/m/l family (see [Legacy SO3LR model](../models.md#legacy-so3lr-model)
 
 ## Package
 
+### 0.2.1 — 2026-12-17 { #v0-2-1 }
+
+The [v0.2.1 release](https://github.com/general-molecular-simulations/so3lr/releases/tag/v0.2.1):
+**3.3–4.3× faster** single-GPU MD than `v0.2.0` across `so3lr-tauri-s/m/l`
+(**~2× faster** in `strict` precision) and **~18–20× faster** than `v0.1.0`'s
+neighbour-list MD engine (with `--verlet-skin` and `--respa-lr`), plus a native
+C++ CPU engine (**up to 50× faster** on multi-core CPUs) and Smooth PME (`p3m`)
+as the periodic CLI electrostatics default.
+
+#### Added
+
+- The [CPU engine](../usage/cpu-engine.md): `--engine cpu` for `so3lr nve`,
+  `nvt`, `nvt-langevin`, `npt` and `opt`, and `So3lrEngine(..., engine="cpu")`,
+  on hand-written C++17 XLA FFI kernels for Linux x86-64 (OpenMP + AVX2) and
+  macOS / Apple Silicon (native thread pool + ARM NEON and SME2). `--engine auto`
+  never picks it; without a GPU, the log notes when `--engine cpu` applies.
+- Exact CUDA [Verlet neighbor-list skin](../usage/md.md#verlet-skin-and-r-respa)
+  (`--verlet-skin` / `verlet_skin`, e.g. `0.8` Å) for `nve`, `nvt`,
+  `nvt-langevin` and `npt`, caching short-range neighbor lists with exact
+  per-step forces (up to float rounding).
+- Single-VJP symplectic [r-RESPA](../usage/md.md#verlet-skin-and-r-respa)
+  (`--respa-lr` / `respa_lr`, e.g. `2`) for `nve`, `nvt` and `nvt-langevin` on
+  the flash GPU engine (single- and multi-GPU).
+- 4-node cubic B-spline Smooth PME (`p3m`) electrostatics across Flash GPU
+  (CUDA, Pallas-Triton, JAX) and CPU C++ backends, plus Flash-accelerated
+  `so3lr tune-ewald` for 4-node `p3m`.
+- Flash's [kernel precision](../usage/md.md#kernel-precision): `strict`
+  (TF32×3) or `fast` (mixed-FP16 tensor cores). `SO3LR_FLASH_PRECISION`,
+  `SO3LR_CUDA_PRECISION` and `SO3LR_PALLAS_PRECISION` override the defaults.
+
+#### Changed
+
+- **Periodic CLI electrostatics default to `p3m`**: `kspace_electrostatics: auto`
+  now selects 4-node Smooth PME (`p3m`) for periodic SO3LR Tauri runs
+  (`kspace_dispersion: auto` stays `pme`; legacy `so3lr` stays real-space;
+  `--kspace-electrostatics pme` reproduces the `v0.2.0` / paper setup).
+  **Upgrade note (`so3lr resume`)**: runs created with `so3lr start` write the
+  method explicitly and are unaffected; hand-written or template YAMLs with
+  `kspace_electrostatics: auto` (or unset) resumed from pre-`v0.2.1` runs
+  should set `kspace_electrostatics: pme` to continue on PME.
+- **Mass-weighted k-space net-force removal** (`F_i - (m_i / M_tot) * F_net`)
+  across `standard`, Flash GPU, and Flash CPU engines, eliminating spurious
+  internal heating while keeping `sum(F) = 0`.
+- `nvt`, `nvt-langevin` and `npt` run flash's kernels in `fast` precision;
+  `nve`, `opt`, `eval`, `tune-ewald`, `FlashCalculator` and `float64` runs keep
+  `strict`.
+- Major Flash GPU kernel and multi-GPU speedups: layer-0 element-pair tables,
+  fused CUDA kernels, batched dual-mesh PME/P3M, faster Pallas-Triton kernels,
+  jitted NPT loops, multi-GPU slab PME with FP16 halos, and leaner
+  `FlashDomains`.
+- Flash's results repeat to float32 rounding rather than bit for bit, since
+  several kernels sum with atomic additions.
+
+#### Fixed
+
+- **GPU memory pool reservation and staged peak memory**: `reserve_gpu()` now
+  runs before JAX starts in `md`, `opt`, `eval` and `tune-ewald`, so
+  `XLA_PYTHON_CLIENT_MEM_FRACTION=0.97` (`0.90` multi-GPU) actually takes
+  effect; staged Pallas `minimal` peak memory restored (`5.39 → 3.39 KiB/atom`
+  at 1.54M atoms).
+- Flash overflow-code propagation, r-RESPA post-overflow replay, narrowed
+  skin-disable error handling (`SkinLayoutError`), multi-GPU/SMEM/wrapping edge
+  cases, and factored cutoff polynomial consistency across CUDA and Pallas.
+- Frozen-atom thermostat DOF, Langevin COM momentum removal and restarts,
+  cylindrical restraint restart origin, and `periodic_cart` dtype handling.
+- CPU engine memory safety, AVX2 subnormals, thread affinity restoration, and
+  concurrent first-use builds.
+- Float64 GEMM precision leak, calculator metadata/spin/stress handling, PME
+  error bounds, eval/jraph/dimer edge cases, and `a0_ratios` / `_RATIO_ALIAS`
+  resolution in training `loss_weights`.
+- Switched `jraph` to the published release and updated lockfile dependencies.
+
 ### 0.2.0 — 2026-11-24 { #v0-2-0 }
 
 The [v0.2.0 release](https://github.com/general-molecular-simulations/so3lr/releases/tag/v0.2.0),

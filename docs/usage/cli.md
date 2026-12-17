@@ -105,7 +105,7 @@ These options are accepted by `opt`, the four MD commands and `tune-ewald`.
 |---|---|---|
 | `--model`, `--model-path` | `so3lr-tauri-m-2606` | Bundled name or path to a custom model. See [Models](../models.md). |
 | `--precision` | `mixed` | `float32` or `float64` throughout, or `mixed`: a float32 model around a float64 MD state (positions, momenta, box, energy sums). |
-| `--lr-cutoff` | `10.0` with PME, else `12.0` | Long-range (real-space) cutoff in Å; see [Long-range defaults](#long-range-defaults). |
+| `--lr-cutoff` | `10.0` with k-space, else `12.0` | Long-range (real-space) cutoff in Å; see [Long-range defaults](#long-range-defaults). |
 | `--dispersion-damping` | `2.0` | Dispersion switches off starting at `lr_cutoff - dispersion_damping` Å. |
 | `--buffer-sr` | `1.25` | Short-range neighbour-list buffer multiplier. |
 | `--buffer-lr` | `1.25` | Long-range neighbour-list buffer multiplier. |
@@ -133,25 +133,28 @@ structures and proposes 100 Å for an isolated one:
 
 | Structure | Electrostatics and dispersion | Cutoff | Smearing and mesh |
 |---|---|---|---|
-| Periodic along all three axes | PME for both | 10 Å; in a cell too small for that, 0.45 × the smallest cell height (rounded down to 0.1 Å, at least the model's short-range cutoff) | Electrostatics 2 Å and 1.55 Å (1 Å below a 10 Å cutoff); dispersion 2 Å and 3 Å |
+| Periodic along all three axes | P3M electrostatics, PME dispersion | 10 Å; in a cell too small for that, 0.45 × the smallest cell height (rounded down to 0.1 Å, at least the model's short-range cutoff) | Electrostatics 2 Å and 1.55 Å (1 Å below a 10 Å cutoff); dispersion 2 Å and 3 Å |
 | Periodic, original `so3lr` model | real space | 12 Å, not fitted to a small cell | — |
 | Not periodic | real space | 12 Å; use `--lr-cutoff 100` for molecules in vacuum | — |
 
-- `--kspace-electrostatics` and `--kspace-dispersion` default to `auto`: PME on
-  a fully periodic structure, off otherwise. `none` turns a term off, and a
-  method name (`ewald`, `pme`, `p3m`) chooses one.
+- `--kspace-electrostatics` and `--kspace-dispersion` default to `auto`: P3M
+  electrostatics and PME dispersion on a fully periodic structure, off
+  otherwise. `none` turns a term off, and a method name (`ewald`, `pme`, `p3m`)
+  chooses one (`--kspace-electrostatics pme` reproduces the `v0.2.0` / paper
+  setup).
 - For the original `so3lr` model, and models fine-tuned from it, `auto` stays
   off: that model was trained with real-space long range, and v0.1.0 ran periodic
   structures that way. A method you name still applies. With
-  `--kspace-electrostatics pme` alone, dispersion stays in real space and the
-  cutoff at 12 Å; with both terms set to `pme`, the PME defaults above apply.
+  `--kspace-electrostatics p3m` (or `pme`) alone, dispersion stays in real space
+  and the cutoff at 12 Å; with both terms in k-space, the 10 Å defaults above
+  apply.
 - The 10 Å cutoff and the fit to a small cell apply only with both terms in
   k-space and no `--lr-cutoff`. With real-space dispersion, the cutoff stays at
   12 Å (or what you set), so dispersion is not cut short.
 - With k-space electrostatics, an unset `--kspace-smearing` is 2 Å and an unset
   `--kspace-spacing` 1.55 Å (1 Å below a 10 Å cutoff), or 0.775 × a smearing you
   give.
-- `eval` turns PME on only when every structure in the file is fully periodic,
+- `eval` turns k-space on only when every structure in the file is fully periodic,
   and never fits the cutoff to a small cell (it sums over the periodic images).
 - In a settings file, a k-space key left out is `auto`; `none`, or an explicit
   `null`, turns the term off.
@@ -161,7 +164,7 @@ structures and proposes 100 Å for an isolated one:
 The log says what was chosen, for example:
 
 ```text
-Long range: PME electrostatics and PME dispersion (the default for periodic structures); 10 Å cutoff, 2 Å smearing and 1.55 Å mesh spacing
+Long range: P3M electrostatics and PME dispersion (the default for periodic structures); 10 Å cutoff, 2 Å smearing and 1.55 Å mesh spacing
 ```
 
 or, for the original model:
@@ -230,10 +233,12 @@ See [MD engines](md.md#md-engines). `opt` and `eval` take these flags too
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--engine` | `auto` | `auto`, `flash` or `standard`. |
+| `--engine` | `auto` | `auto`, `flash`, `standard` or `cpu` (the [CPU engine](cpu-engine.md), for the MD commands and `opt`; `auto` never picks it, and `eval` and `tune-ewald` do not take it). |
 | `--flash-mode` | `auto` | `fast`, `default`, `lean`, `leanest` or `minimal` (fastest first); `auto` picks the fastest that fits in memory. |
 | `--flash-devices` | `1` | Number of GPUs on one node to run flash on. |
 | `--flash-kernels` | `auto` | `auto`, `pallas` or `cuda`: flash's [CUDA kernels](md.md#cuda-kernels) on an NVIDIA GPU of compute capability 8.0 or newer that holds the model's tiles, with `nvcc`; `auto` falls back to the Pallas kernels where they do not apply or fit. |
+| `--verlet-skin` | `None` | Exact CUDA Verlet neighbor-list skin in Å (MD only, e.g. `0.8`; see [Verlet skin and r-RESPA](md.md#verlet-skin-and-r-respa)). |
+| `--respa-lr` | `1` | Symplectic r-RESPA interval for long-range and k-space forces on flash GPU (MD only, `nve`/`nvt`/`nvt-langevin`, e.g. `2`; requires `--md-steps` divisible by `--respa-lr`). |
 
 ### Thermostat — `nvt` and `npt`
 
@@ -509,6 +514,8 @@ own.
 | `JAX_PLATFORMS=cpu` | Force CPU even when a GPU is available. |
 | `SO3LR_CUDA_CACHE` | Where flash's [CUDA kernels](md.md#cuda-kernels) are built (default `~/.cache/so3lr/flash_cuda`). |
 | `SO3LR_NVCC`, `CUDA_HOME` | Locate `nvcc` for the CUDA kernels (`SO3LR_NVCC` is the path to `nvcc` itself); tried before the `PATH` and `/usr/local/cuda`. |
+| `SO3LR_FLASH_PRECISION` | `fast` or `strict`: flash's [kernel precision](md.md#kernel-precision) for every command, in place of each command's default. `SO3LR_CUDA_PRECISION` and `SO3LR_PALLAS_PRECISION` set it for one kind of kernels. |
+| `SO3LR_CPU_THREADS`, `SO3LR_CXX`, ... | The [CPU engine](cpu-engine.md#environment-variables)'s threads, compiler and caches. |
 | `SO3LR_JOURNAL=0` | Write no [run journal](terminal-ui.md#run-journal). |
 | `SO3LR_NO_UPDATE_CHECK` | Any value other than empty or `0` turns off the [release notice](terminal-ui.md#release-notices); it is also off when `CI` is set. |
 | `NO_COLOR` | No terminal colours, like `--no-color`. |

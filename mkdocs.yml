@@ -132,6 +132,7 @@ nav:
       # the CLI page defers to it for every flag that has no command-line form.
       - Settings file: usage/settings.md
       - Molecular dynamics: usage/md.md
+      - CPU engine: usage/cpu-engine.md
       - ASE calculator: usage/ase.md
       - Dataset evaluation: usage/evaluation.md
   - Advanced:

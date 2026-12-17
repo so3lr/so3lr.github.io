@@ -3,7 +3,8 @@
 This page is for embedding SO3LR into your own simulation code: as a force
 callback for another MD code, as the potential energy function, or through the
 JAX-MD interface. `So3lrEngine` runs on the
-[flash engine](../usage/md.md#md-engines) where it can, as the CLI does;
+[flash engine](../usage/md.md#md-engines) where it can, as the CLI does, or on
+the [CPU engine](../usage/cpu-engine.md) with `engine="cpu"`;
 `So3lrPotential` and `to_jax_md` build the neighbour-list potential. For
 standard simulations use the [CLI](../usage/cli.md), and for Python-level work
 use the [ASE calculator](../usage/ase.md).

@@ -69,8 +69,8 @@ The long-range settings follow the cell. Periodic cells get the
 | Structure | Cutoff | Electrostatics | Dispersion |
 |---|---|---|---|
 | Isolated (no periodic cell) | 100 Å | real space | real space |
-| Periodic, cell fits a 10 Å cutoff | 10 Å | PME, 2 Å smearing, 1.55 Å mesh | PME, 2 Å smearing, 3 Å mesh |
-| Periodic, smaller cell | 0.45 × the cell height, rounded down to 0.1 Å, at least the model's short-range cutoff | PME, 2 Å smearing, 1 Å mesh | PME, 2 Å smearing, 3 Å mesh |
+| Periodic, cell fits a 10 Å cutoff | 10 Å | P3M, 2 Å smearing, 1.55 Å mesh | PME, 2 Å smearing, 3 Å mesh |
+| Periodic, smaller cell | 0.45 × the cell height, rounded down to 0.1 Å, at least the model's short-range cutoff | P3M, 2 Å smearing, 1 Å mesh | PME, 2 Å smearing, 3 Å mesh |
 | Periodic, original `so3lr` model | 12 Å | real space | real space |
 
 For the original `so3lr` model, setup does not shrink the cutoff to fit a
@@ -125,8 +125,8 @@ command, so it can be read and edited.
 Three small examples ship with the package, so they are available in any
 installation: an Ala4 peptide (42 atoms) and DHA (56 atoms), both without a
 cell, and a box of 64 water molecules (192 atoms, periodic, 12.4 Å). The water
-box is too small for the 10 Å cutoff, so setup proposes 5.5 Å with PME
-electrostatics and dispersion and a 1 Å mesh.
+box is too small for the 10 Å cutoff, so setup proposes 5.5 Å with P3M
+electrostatics, PME dispersion, and a 1 Å mesh.
 
 ### Keys
 

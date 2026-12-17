@@ -1,7 +1,8 @@
 # Molecular dynamics
 
 SO3LR runs MD with [JAX-MD](https://github.com/jax-md/jax-md) integrators, and
-the forces come from one of two [engines](#md-engines), both built for GPUs.
+the forces come from one of three [engines](#md-engines) (two on GPUs, plus the
+[CPU engine](cpu-engine.md)).
 The trajectories can be saved in `.hdf5` or `.xyz` format. In addition,
 checkpoints can be saved as `.npz` files throughout the simulation to restart
 if needed.
@@ -72,8 +73,8 @@ Use many short cycles for frequent output, and a few long cycles for maximum
 throughput.
 
 Periodic MD needs a positive, axis-aligned orthorhombic cell, and NPT a cell
-periodic along all three axes. A periodic structure gets PME for electrostatics
-and dispersion by default, with a 10 Å cutoff, 2 Å smearing and 1.55 Å mesh, or
+periodic along all three axes. A periodic structure gets P3M for electrostatics
+and PME for dispersion by default, with a 10 Å cutoff, 2 Å smearing and 1.55 Å mesh, or
 a shorter cutoff and a 1 Å mesh in a cell too small for 10 Å.
 `--kspace-electrostatics none --kspace-dispersion none` keeps both terms in
 real space, which is the default for the original `so3lr` model (12 Å). See
@@ -128,33 +129,36 @@ Both couplings run on either [engine](#md-engines).
 ## MD engines
 
 `so3lr nve`, `nvt`, `nvt-langevin` and `npt` (and `so3lr --settings`) run one of
-two engines, which compute the same energy and forces:
+three engines, which compute the same energy and forces:
 
-- **flash**: fused GPU kernels written in JAX Pallas. On one A100 (40 GB) with
-  `so3lr-tauri-m`, the Pallas kernels are 3.7–4.0× faster than the
-  neighbour-list engine and run systems of up to 2.7 million atoms (9.0 million
-  with the lowest-memory mode, `--flash-mode minimal`, and 84 million on one
-  AMD MI355X with 288 GB). On an NVIDIA GPU of compute capability 8.0 or newer,
-  flash runs on [CUDA kernels](#cuda-kernels) where they fit: 1.65–3.3× the
-  speed of the Pallas kernels in the measurements, and up to 16 million atoms
-  on one GPU with enough memory (well beyond an A100's 40 GB).
+- **flash**: fused GPU kernels written in JAX Pallas, with
+  [CUDA kernels](#cuda-kernels) in their place on an NVIDIA GPU of compute
+  capability 8.0 or newer. In `v0.2.1`, single-GPU CUDA MD on water is
+  **3.3–4.3× faster** than `v0.2.0` across `so3lr-tauri-s/m/l` (**~2× faster**
+  in `strict` precision) and **~18–20× faster** than `v0.1.0`'s neighbour-list
+  MD engine (with `--verlet-skin` and `--respa-lr`). With 40 GB of GPU memory,
+  the Pallas kernels run up to 9 million atoms in `minimal` mode (2.7 million
+  in `fast` / `default`).
 - **standard**: the jax-md neighbour-list potential, which runs every setting on
   any JAX backend.
+- **cpu**: the [CPU engine](cpu-engine.md), hand-written C++ kernels behind the
+  same driver as flash, for machines without a GPU.
 
 With `--engine auto` (the default), SO3LR runs flash whenever it supports the
-other settings, and the neighbour-list engine otherwise. The log names the
-engine and the reason:
+other settings, and the neighbour-list engine otherwise. It never picks the CPU
+engine. The log names the engine and the reason:
 
 ```text
 Engine: flash (auto)
 Engine: neighbour-list potential (flash cannot: it has no observables)
 Engine: neighbour-list potential (--engine standard)
+Engine: CPU (--engine cpu)
 ```
 
-`--engine flash` or `--engine standard` forces one of the two. Forcing flash on
-a run it cannot do raises an error instead of falling back. Under `auto`,
-SO3LR also falls back when flash fails to start, for example with too little
-memory.
+`--engine flash`, `standard` or `cpu` forces one of them. Forcing flash or the
+CPU engine on a run it cannot do raises an error instead of falling back. Under
+`auto`, SO3LR also falls back when flash fails to start, for example with too
+little memory.
 
 ### When flash runs
 
@@ -166,10 +170,10 @@ Flash runs only when all of the following hold:
 | Model | `so3lr-tauri-s/m/l` (both releases) or the legacy `so3lr` |
 | Box | No box (an isolated molecule), or a periodic orthorhombic box of any size the long range reaches across in at most 16 grid cells: every box down to about 1 Å at `lr_cutoff` 12 Å (see [Box size](#box-size)) |
 | Ensemble | `nve`, `nvt`, `nvt-langevin`, or `npt` (isotropic or semi-isotropic) |
-| Long range | Real space, or PME (the default for periodic structures) |
+| Long range | Real space, PME, or 4-node P3M (the default for periodic electrostatics) |
 
 NPT and k-space need a box. The dispersion tail correction,
-`kspace_npt_cycles`, Ewald and P3M, and observables run on the neighbour-list
+`kspace_npt_cycles`, Ewald, non-4-node P3M, and observables run on the neighbour-list
 engine, and so do fixed atoms outside the cases in
 [Freezing atoms](#freezing-atoms) and enhanced sampling outside the cases
 listed in [Enhanced sampling](../advanced/enhanced-sampling.md#engines).
@@ -186,57 +190,81 @@ export XLA_FLAGS="--xla_gpu_enable_command_buffer="
 
 | Flag | Settings key | Default | Meaning |
 |---|---|---|---|
-| `--engine` | `engine` | `auto` | `auto`, `flash` or `standard`. |
+| `--engine` | `engine` | `auto` | `auto`, `flash`, `standard` or `cpu`. |
 | `--flash-mode` | `flash_mode` | `auto` | Memory/recomputation trade-off: `fast`, `default`, `lean`, `leanest` or `minimal`; `auto` picks the fastest that fits. |
 | `--flash-devices` | `flash_devices` | `1` | Run on this many GPUs of one node. |
 | `--flash-kernels` | `flash_kernels` | `auto` | `auto`, `pallas` or `cuda`. See [CUDA kernels](#cuda-kernels). |
+| `--verlet-skin` | `verlet_skin` | `None` | Exact CUDA Verlet neighbor-list skin in Å (e.g. `0.8`); caches short-range neighbor lists with exact per-step forces. |
+| `--respa-lr` | `respa_lr` | `1` | Symplectic r-RESPA interval for long-range and k-space forces (e.g. `2`; requires `md_steps % respa_lr == 0`; `nve`/`nvt`/`nvt-langevin`). |
 
-`--flash-devices N` speeds up a system that fits on one GPU (3.2–4.0× on 4
-A100s). `CUDA_VISIBLE_DEVICES` selects the GPUs. Several GPUs
-always run the `fast` memory mode. SO3LR raises `XLA_PYTHON_CLIENT_MEM_FRACTION`
-when flash may run (see [environment variables](cli.md#environment-variables)).
+`--flash-devices N` splits a system across several GPUs of one node using slab
+PME and FP16 halo exchanges. `CUDA_VISIBLE_DEVICES` selects the GPUs. Several
+GPUs always run the `fast` memory mode. SO3LR raises
+`XLA_PYTHON_CLIENT_MEM_FRACTION` to `0.97` (`0.90` with several GPUs) before
+JAX starts when flash may run (see
+[environment variables](cli.md#environment-variables)).
+
+### Verlet skin and r-RESPA
+
+For maximum periodic MD throughput on GPUs, combine `--verlet-skin` and
+`--respa-lr`:
+
+```shell
+so3lr nvt --input box.xyz --temperature 300 --dt 1.0 --md-cycles 1000 --md-steps 1000 \
+    --verlet-skin 0.8 --respa-lr 2
+```
+
+- **`--verlet-skin`** (CUDA Flash engine, `nve`, `nvt`, `nvt-langevin`, and
+  `npt`, single- and multi-GPU): caches sorted short-range neighbor lists with
+  a buffer skin in Å (recommended: `0.8`) and rebuilds automatically whenever
+  `2 * max||ΔR|| + box_drift >= skin`. Per-step forces match a fresh rebuild up
+  to floating-point rounding.
+- **`--respa-lr`** (Flash GPU engine, `nve`, `nvt`, and `nvt-langevin`, single-
+  and multi-GPU): single-VJP symplectic r-RESPA splitting that evaluates
+  long-range and k-space forces every `N` steps (e.g. `2`; requires
+  `--md-steps` divisible by `--respa-lr`). It does not apply to `npt`, because
+  the MTK barostat needs the full virial at every step, and is not combined
+  with fixed atoms or enhanced sampling.
 
 ### CUDA kernels
 
 On an NVIDIA GPU of compute capability 8.0 or newer, flash runs
 `so3lr-tauri-s/m/l` and `so3lr` in `float32` or `mixed` precision on CUDA
-kernels in place of the Pallas ones, at float32-level accuracy, with every sum
-in a fixed order. The attention kernels take the largest tiles that fit the
-GPU's shared memory per block. Every model fits at 163 KiB per block (as on
-the A100) or more (227 KiB on the H100 and H200). At 99 KiB per block,
-`so3lr-tauri-s/m` and `so3lr` fit, but `so3lr-tauri-l` does not and runs on
-the Pallas kernels.
+kernels in place of the Pallas ones. The attention kernels take the largest
+tiles that fit the GPU's shared memory per block. Every model fits at 163 KiB
+per block (as on the A100) or more (227 KiB on the H100 and H200). At 99 KiB
+per block, `so3lr-tauri-s/m` and `so3lr` fit, but `so3lr-tauri-l` does not and
+runs on the Pallas kernels.
 
 With `--flash-mode auto`, the kernels run in the `fast` or the `default`
 (staged) memory mode. Where every layer's per-pair data fits in memory, they
 keep it from the forward pass for the backward. Where it does not, they make
-it again a chunk of rows at a time, which costs 1.2–1.3× per atom and needs
-about the memory of the Pallas kernels' `fast` mode. Flash takes the first of
+it again a chunk of rows at a time, which costs 1.5–1.6× per atom and needs
+less than half the memory of keeping it. Flash takes the first of
 these that fits: the per-pair data kept, then chunks in `fast`, then chunks in
 `default`. Where none fits, it runs the Pallas kernels, whose leaner modes
 reach further. Several GPUs and
 [`FlashDomains`](../reference/api.md#flashdomains) use the CUDA kernels too.
 
-Speed-ups over the Pallas kernels on the same GPU, as measured:
+MD of water on one GPU with 227 KiB per block (`so3lr nvt` with the command
+line's defaults), the CUDA kernels' speed-up over the Pallas kernels:
 
-| Shared memory per block | Measurement | Speed-up |
-|---|---|---|
-| 227 KiB | `so3lr-tauri-m` force call, 12k–200k atoms | 3.3× |
-| 227 KiB | `so3lr-tauri-l` force call, 12k–55k atoms | 2.7–3.0× |
-| 163 KiB | `so3lr-tauri-m` force call, 55k–1.1 million atoms | 2.0× |
-| 163 KiB | `so3lr-tauri-l` force call, 55k / 331k atoms | 2.1× / 1.65× |
+| Model | 12,288 atoms | 98,304 atoms | 1.5 million atoms |
+|---|---|---|---|
+| `so3lr-tauri-s` | 1.9× | 2.6× | 4.4× |
+| `so3lr-tauri-m` | 2.0× | 2.7× | 3.1× (in chunks) |
+| `so3lr-tauri-l` | 2.4× | 2.5× | 3.7× (in chunks) |
 
-In chunks of rows, MD of water with PME ran on the CUDA kernels up to
-16 million atoms with `so3lr-tauri-s/m` and 9 million with `-l` on one
-compute-capability-9.0 GPU with more than 100 GB of memory, at
-2.5–2.7× (s, m) and 2.2–2.8× (l) the speed of the Pallas kernels.
+With both in `strict` [precision](#kernel-precision), as `nve` runs, the
+speed-up was 1.7–2.0×.
 
-The log names the kernels and how they hold the per-pair data, `per-pair data
-kept` or `chunks of N rows`, followed by the memory mode:
+The log names the kernels, their [precision](#kernel-precision) and how they
+hold the per-pair data, `per-pair data kept` or `chunks of N rows`, followed by
+the memory mode:
 
 ```text
-Flash: CUDA kernels (TF32 x3 attention, gather-only messages and gradients; per-pair data kept; ~136 KiB/atom)
-Flash: 55296 atoms, memory mode fast (jitted), ~136.0 KiB/atom at peak
+Flash: CUDA kernels (fast; per-pair data kept; ~80 KiB/atom)
+Flash: 98304 atoms, memory mode fast (jitted), kernel precision fast, ~80.3 KiB/atom at peak
 ```
 
 Without the `Flash: CUDA kernels (...)` line, the run is on the Pallas
@@ -261,10 +289,36 @@ kernels`.
 
 `--flash-kernels cuda` raises instead, and `pallas` never uses the CUDA kernels.
 
+### Kernel precision
+
+In `float32` and `mixed` runs, flash's kernels (CUDA and Pallas) take one of
+two precisions. This is separate from the memory modes of `--flash-mode`, one
+of which is also called `fast`.
+
+| Precision | Matrix products | Default for |
+|---|---|---|
+| `strict` | TF32×3, float32 accuracy | `nve`, `opt`, `eval`, `tune-ewald`, `FlashCalculator`, and every `float64` run |
+| `fast` | Mixed FP16 tensor-core attention, mixed-FP16 radial tables, and fused FP16×3 per-atom blocks with FP32 pair scalars | `nvt`, `nvt-langevin` and `npt` |
+
+On the CUDA kernels, `fast` MD steps were 1.1–1.5× faster than `strict`
+(water, as above; the most for `so3lr-tauri-l`). On the Pallas kernels, the two
+ran at the same speed, within 6 %. In the
+tests of this change, on a charged, solvated peptide with NaCl, `fast` energies
+stayed within 0.11 meV/atom of `float64` and forces within 2.2×10⁻³ eV/Å (rms),
+against 0.0013 meV/atom and 4×10⁻⁵ eV/Å for `strict`. Over 1 ns of NVE water at
+0.5 fs, `fast` on the CUDA kernels drifted by 0.11–0.17 meV/atom/ns, and
+`strict` by at most 0.004.
+
+`SO3LR_FLASH_PRECISION=fast` or `strict` sets the precision of both kernel
+families, and `SO3LR_CUDA_PRECISION` or `SO3LR_PALLAS_PRECISION` that of one,
+for example `SO3LR_FLASH_PRECISION=strict` for `nvt` with the tightest forces.
+In either precision, repeated runs agree to float32 rounding but not bit for
+bit, since several kernels sum with atomic additions.
+
 ## Box size
 
 Flash takes small periodic boxes. Where a box length is under twice
-`lr_cutoff` (20 Å at the 10 Å PME default), it sums the long range over every
+`lr_cutoff` (20 Å at the 10 Å k-space default), it sums the long range over every
 periodic image within the cutoff, and where it is under twice the 4.5 Å
 short-range cutoff, the short range too, including an atom's own images. The
 result is the same as for the box repeated into a supercell. The images'
@@ -274,13 +328,14 @@ neighbour-list engine.
 
 The neighbour-list engine needs every box length to be at least twice
 `lr_cutoff` and refuses a shorter box. With the
-[long-range defaults](cli.md#long-range-defaults) (PME for both terms, no
-`--lr-cutoff`), a box under 20 Å gets a cutoff of 0.45 × its smallest height,
-which fits. When you set the cutoff and flash does not run (no supported GPU,
-or a setting it declines, such as Ewald or P3M), for a smaller box you can:
+[long-range defaults](cli.md#long-range-defaults) (P3M electrostatics and PME
+dispersion, no `--lr-cutoff`), a box under 20 Å gets a cutoff of 0.45 × its
+smallest height, which fits. When you set the cutoff and flash does not run
+(no supported GPU, or a setting it declines, such as Ewald), for a smaller box
+you can:
 
 - lower `--lr-cutoff` and keep both terms in k-space (`--kspace-electrostatics
-  pme --kspace-dispersion pme`, the default for a periodic structure). A cutoff
+  p3m --kspace-dispersion pme`, the default for a periodic structure). A cutoff
   below 10 Å needs k-space electrostatics.
 - or use the [ASE calculator](ase.md#small-and-skewed-cells).
 
@@ -384,12 +439,20 @@ thermostat/barostat state and the cycle counter fresh. An NPT checkpoint
 resumes only with the `npt_coupling` it was written with.
 
 A restart sets the centre-of-mass velocity to zero, with or without k-space,
-so a box that drifted before (from PME's
+so a box that drifted before (from k-space's
 [net force](../advanced/electrostatics.md#net-force)) stops drifting. The log
 warns when the drift was larger than 0.1 Å per ns; trajectories written before
 the restart still contain it. The momenta are kept as saved with
 `kspace_remove_net_force: false`, with `nvt-langevin`, with fixed atoms, and
 when a PySAGES state is restarted.
+
+!!! note "Resuming pre-v0.2.1 runs with `auto` k-space"
+    Since `v0.2.1`, `kspace_electrostatics: auto` resolves to `p3m` instead of
+    `pme`. Runs created with `so3lr start` write `kspace_electrostatics`
+    explicitly into `settings.yaml` and are unaffected. If you resume a
+    pre-`v0.2.1` run from a hand-written or template YAML with `auto` (or
+    unset), set `kspace_electrostatics: pme` explicitly in the YAML to continue
+    on PME.
 
 ## Freezing atoms
 
