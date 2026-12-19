@@ -599,6 +599,33 @@
     ul.refs li { margin-bottom: 0.42rem; }
     ul.refs strong { color: var(--fg); font-weight: 600; }
 
+    /* Inline BibTeX dropdown trigger */
+    .cite-inline-btn {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.18em;
+      background: none;
+      border: none;
+      padding: 0;
+      margin: 0;
+      font: inherit;
+      color: var(--fg-light);
+      cursor: pointer;
+    }
+    .cite-inline-btn:hover { color: var(--link); }
+    .cite-caret {
+      display: inline-block;
+      transition: transform 0.15s ease;
+    }
+    .cite-inline-btn[aria-expanded="true"] .cite-caret {
+      transform: rotate(90deg);
+    }
+    .cite-panel {
+      margin: 0.65rem 0 0.9rem;
+      max-width: 48em;
+    }
+    .cite-panel[hidden] { display: none; }
+
     /* Footer */
     footer {
       border-top: 1px solid var(--rule);
@@ -713,7 +740,9 @@
       They replaced standard JAX-MD force evaluation with custom CUDA kernels, lookup tables, and
       drift-safe mixed precision, combined with P3M electrostatics, Verlet skins, and r-RESPA,
       allowing an MLFF to run <strong>2.7&times; faster than a classical polarizable force field
-      (AMOEBA)</strong> on the same H200 GPU.
+      (AMOEBA)</strong> on the same H200 GPU. Also, both CPU and WebGPU (in a
+      <a href="https://so3lr.github.io/gui/" target="_blank" rel="noopener">browser</a>) can now
+      run faster than our pre-AI A100 speed.
     </p>
 
     <div class="metrics">
@@ -1061,8 +1090,28 @@ so3lr nvt --input water.xyz --model so3lr-tauri-m --temperature 300 --engine cpu
     <h2 id="references">Relevant references</h2>
     <p>
       These results will appear in the next version of the
-      <a href="https://arxiv.org/abs/2611.06237" target="_blank" rel="noopener">SO3LR Tauri preprint</a>.
+      <a href="https://arxiv.org/abs/2611.06237" target="_blank" rel="noopener">SO3LR Tauri preprint</a>
+      (<button type="button" class="cite-inline-btn" id="bibtex-toggle" aria-expanded="false" aria-controls="bibtex-panel">bibtex <span class="cite-caret" aria-hidden="true">&#8250;</span></button>).
     </p>
+    <div class="code-wrap cite-panel" id="bibtex-panel" hidden>
+      <button class="copy-btn" data-copy="cmd-bibtex">Copy</button>
+      <pre><code id="cmd-bibtex">@misc{kabylda2026flash,
+  author = {Kabylda, Adil},
+  title = {Faster than AMOEBA: 19x faster SO3LR in 150 agent hours},
+  url = {https://so3lr.github.io/flash/},
+  year = {2026},
+  month = {December},
+}
+
+@article{kabylda2026so3lr,
+  title = {{SO3LR Tauri: Generally Applicable Force Fields for Reactive (Bio)Molecular Simulations Covering the Periodic Table}},
+  author = {Kabylda, Adil and Br{\"{u}}nig, Florian N. and Gallegos, Miguel and Frank, J. Thorben and Moerman, Evgeny and Unke, Oliver T. and Chmiela, Stefan and M{\"{u}}ller, Klaus-Robert and Tkatchenko, Alexandre},
+  journal = {arXiv preprint arXiv:2611.06237},
+  year = {2026},
+  doi = {10.48550/arXiv.2611.06237},
+  url = {https://arxiv.org/abs/2611.06237},
+}</code></pre>
+    </div>
     <ul class="refs">
       <li>
         <strong>SO3LR Tauri</strong> &mdash; Kabylda et al.,
@@ -1142,6 +1191,17 @@ so3lr nvt --input water.xyz --model so3lr-tauri-m --temperature 300 --engine cpu
   </div>
 
   <script>
+    // Inline BibTeX dropdown
+    const bibtexToggle = document.getElementById("bibtex-toggle");
+    const bibtexPanel = document.getElementById("bibtex-panel");
+    if (bibtexToggle && bibtexPanel) {
+      bibtexToggle.addEventListener("click", () => {
+        const open = bibtexPanel.hidden;
+        bibtexPanel.hidden = !open;
+        bibtexToggle.setAttribute("aria-expanded", String(open));
+      });
+    }
+
     // Copy buttons
     document.querySelectorAll(".copy-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
