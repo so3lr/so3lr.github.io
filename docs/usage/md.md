@@ -49,8 +49,9 @@ continues it from its checkpoint. See
 === "NPT"
 
     Run NPT (constant pressure and temperature) simulation with the
-    Nosé–Hoover chain thermostat and barostat. It requires a periodic,
-    orthorhombic cell.
+    Nosé–Hoover chain thermostat and MTK barostat (or the Monte Carlo barostat
+    with `--npt-barostat mc` / `--constraints` on the flash and CPU engines).
+    It requires a cell periodic along all three axes.
 
     ```shell
     so3lr npt --input box.xyz --temperature 300 --pressure 1.0 \
@@ -72,8 +73,10 @@ A run is `md_cycles × md_steps` steps long, with one frame written per cycle.
 Use many short cycles for frequent output, and a few long cycles for maximum
 throughput.
 
-Periodic MD needs a positive, axis-aligned orthorhombic cell, and NPT a cell
-periodic along all three axes. A periodic structure gets P3M for electrostatics
+Periodic MD needs a cell periodic along all three axes: the single-GPU flash
+engine takes periodic cells of any shape (see
+[Box size and cell shape](#box-size)), while the neighbour-list and CPU engines
+require a positive, axis-aligned orthorhombic cell. A periodic structure gets P3M for electrostatics
 and PME for dispersion by default, with a 10 Å cutoff, 2 Å smearing and 1.55 Å mesh, or
 a shorter cutoff and a 1 Å mesh in a cell too small for 10 Å.
 `--kspace-electrostatics none --kspace-dispersion none` keeps both terms in
@@ -120,11 +123,12 @@ md_P: 1.0
 
 | `npt_coupling` | Cell degrees of freedom | Status |
 |---|---|---|
-| `isotropic` | One scale factor; cell shape fixed | Default |
-| `semi-isotropic` | *x* and *y* scale together, *z* independently (membranes and slabs) | Experimental; validate before production use. |
+| `isotropic` | One scale factor; cell shape and angles fixed | Default |
+| `semi-isotropic` | *x* and *y* scale together, *z* independently (membranes and slabs; a tilted cell on flash GPU must have *a* and *b* in the *xy* plane and keeps the angle between them) | Experimental; validate before production use. |
 | `anisotropic` | — | Rejected with an error. |
 
-Both couplings run on all three [engines](speed.md#engines).
+Both couplings run on all three [engines](speed.md#engines) with the `mtk`
+barostat (`npt_barostat: mc` is isotropic only).
 
 ## MD engines
 
@@ -143,19 +147,19 @@ See [Speed](speed.md) for the fastest GPU and CPU settings, engine
 requirements, CUDA/Pallas details, kernel precision (`fast`/`strict`), and CPU
 threading options.
 
-## Box size
+## Box size and cell shape { #box-size }
 
-Flash takes small periodic boxes. Where a box length is under twice
-`lr_cutoff` (20 Å at the 10 Å k-space default), it sums the long range over every
-periodic image within the cutoff, and where it is under twice the 4.5 Å
-short-range cutoff, the short range too, including an atom's own images. The
-result is the same as for the box repeated into a supercell. The images'
-walk is limited to 16 grid cells each way, so a long-range cutoff far beyond
-the box (for example `--lr-cutoff 1000` in a 12 Å box) is left to the
-neighbour-list engine.
+Flash takes small periodic boxes. Where a box length (for a tilted cell, the
+perpendicular width between opposite faces) is under twice `lr_cutoff` (20 Å at
+the 10 Å k-space default), it sums the long range over every periodic image
+within the cutoff, and where it is under twice the 4.5 Å short-range cutoff,
+the short range too, including an atom's own images. The result is the same as
+for the box repeated into a supercell. The images' walk is limited to 16 grid
+cells each way, so a long-range cutoff far beyond the box (for example
+`--lr-cutoff 1000` in a 12 Å box) is left to the neighbour-list engine.
 
-The neighbour-list engine needs every box length to be at least twice
-`lr_cutoff` and refuses a shorter box. With the
+The neighbour-list and CPU engines need every box length to be at least twice
+`lr_cutoff` and refuse a shorter box. With the
 [long-range defaults](cli.md#long-range-defaults) (P3M electrostatics and PME
 dispersion, no `--lr-cutoff`), a box under 20 Å gets a cutoff of 0.45 × its
 smallest height, which fits. When you set the cutoff and flash does not run
@@ -167,10 +171,18 @@ you can:
   below 10 Å needs k-space electrostatics.
 - or use the [ASE calculator](ase.md#small-and-skewed-cells).
 
-All periodic CLI MD modes require a positive, axis-aligned orthorhombic cell.
-NPT additionally requires periodic boundaries in all three axes. Mixed periodicity, such as
-`pbc=[True, True, False]`, is an error. A structure with a cell but
-`pbc=False` runs in vacuum.
+On one GPU, **flash** runs periodic cells of **any shape and orientation**
+(triclinic, rotated, or left-handed) across `nve`, `nvt`, `nvt-langevin`, `npt`
+(`mtk` barostat) and `so3lr opt`, including `--verlet-skin` and `--respa-lr`.
+Isotropic NPT preserves all cell angles; semi-isotropic NPT requires lattice
+vectors *a* and *b* to lie in the *xy* plane and keeps the angle between them.
+A positive, axis-aligned **orthorhombic** cell is required by `--engine standard`,
+`--engine cpu`, multi-GPU `--flash-devices > 1`, enhanced sampling,
+`--constraints`, and `--npt-barostat mc`.
+
+Every periodic mode requires periodic boundaries along all three axes. Mixed
+periodicity, such as `pbc=[True, True, False]`, is an error. A structure with a
+cell but `pbc=False` runs in vacuum.
 
 ## Trajectory files
 
@@ -186,7 +198,8 @@ HDF5 trajectories are frame-major:
 | Dataset | Shape |
 |---|---|
 | `positions`, `momenta` | `(n_frames, n_atoms, 3)` |
-| `box` | `(n_frames, 3)` for an isotropic orthorhombic cell, `(n_frames, 3, 3)` for a semi-isotropic one |
+| `box` | `(n_frames, 3)` for an isotropic orthorhombic cell, `(n_frames, 3, 3)` for a tilted or semi-isotropic cell |
+| `masses` *(when non-standard)* | `(n_atoms,)` in amu (root attribute up to 60 KiB, root dataset above that), written whenever atomic masses differ from standard element masses (e.g. under [hydrogen mass repartitioning](#hydrogen-mass-repartitioning)) |
 | one per recorded [observable](#recording-observables) | `(n_frames, n_atoms)`, except `x` is `(n_frames, n_atoms, features)` and `dipole_vec` `(n_frames, 1, 3)` |
 
 Root attributes:
@@ -264,7 +277,12 @@ saved, preserving:
 Loading a checkpoint into a different ensemble, or with `restart_reset: true`,
 keeps positions, momenta, masses and the box, but starts the
 thermostat/barostat state and the cycle counter fresh. An NPT checkpoint
-resumes only with the `npt_coupling` it was written with.
+resumes only with the `npt_coupling` and barostat kind (`mtk` vs `mc`) it was
+written with (unless `restart_reset: true`). A checkpoint written by an HMR run
+keeps its repartitioned masses when `--hydrogen-mass` is left unset; passing a
+new `--hydrogen-mass` (`1.008` to restore standard element masses) rescales
+momenta by `sqrt(m_new / m_old)` so per-atom kinetic energy
+and total momentum are preserved.
 
 A restart sets the centre-of-mass velocity to zero, with or without k-space,
 so a box that drifted before (from k-space's
@@ -364,9 +382,90 @@ becomes NaN stops with an error.
 
 ## Choosing a timestep
 
-A timestep of `0.5` fs is a safe default for systems containing hydrogen.
-SO3LR has no constraint algorithm such as SHAKE or RATTLE, so do not use 2 fs
-as you would with a classical force field.
+With standard atomic masses and flexible bonds, `0.5` fs is a safe default for
+systems containing hydrogen (`1.0` fs is often suitable for thermostatted
+condensed-phase runs; check [energy drift](#monitoring-stability) on your
+system). Larger timesteps require slowing or constraining the X–H stretch:
+
+| Setup | Recommended `--dt` | Engines |
+|---|---|---|
+| Standard masses, flexible bonds | `0.5`–`1.0` fs | `flash`, `cpu`, `standard` |
+| `--hydrogen-mass 3.024` (flexible bonds) | `1.5`–`2.0` fs | `flash`, `cpu`, `standard` |
+| `--constraints h_bonds_water` (standard masses) | `2.0`–`2.5` fs | `flash`, `cpu` (orthorhombic / gas phase) |
+| `--constraints h_bonds_water --hydrogen-mass 4.032 --hydrogen-mass-scope solute` | `3.0` fs | `flash`, `cpu` (orthorhombic / gas phase) |
+
+### Hydrogen mass repartitioning { #hydrogen-mass-repartitioning }
+
+`--hydrogen-mass` (`hydrogen_mass` in YAML, in amu) sets the mass of hydrogen
+atoms by transferring the difference from each hydrogen's bonded heavy atom
+(nearest non-H within summed covalent radii + 0.4 Å in the starting geometry).
+Total mass does not change, and because atomic masses do not enter the
+potential energy, equilibrium configurational averages are unchanged while
+X–H bond vibrations slow down, allowing a `1.5`–`2.0` fs timestep without bond
+constraints on all three engines:
+
+```shell
+so3lr nvt --input solvated.xyz --temperature 300 --dt 1.5 \
+    --hydrogen-mass 3.024 --md-cycles 1000 --md-steps 1000
+```
+
+- **`--hydrogen-mass-scope`** (`hydrogen_mass_scope`): `all` (default, every H
+  including water) or `solute` (water O and H keep standard element masses,
+  useful when water is held rigid by `--constraints`).
+- **Limits**: every changed H must be bonded to a heavy atom (no `H2`, free `H`
+  or `H+`), no heavy atom may drop below `1.0` amu (for example `CH4` at `4.0`
+  amu is refused), and HMR cannot be combined with enhanced sampling
+  (`do_enhanced_sampling`).
+- **Restarts and trajectories**: non-standard masses are saved in checkpoints
+  and HDF5 trajectories (`masses`). Passing `--hydrogen-mass 1.008` on a
+  restart restores standard element masses and rescales momenta to preserve
+  per-atom kinetic energy.
+
+### Bond constraints and Monte Carlo NPT { #bond-constraints-and-monte-carlo-npt }
+
+On the **flash** and **CPU** engines (single GPU or CPU node, orthorhombic cell
+or gas phase, without frozen atoms or enhanced sampling), `--constraints`
+(`constraints` in YAML) holds X–H bonds and/or water molecules rigid:
+
+- `water`: rigid 3-site waters (O–H, O–H and H–H) via analytical zero-trig
+  Miyamoto–Kollman SETTLE.
+- `h_bonds`: every covalent X–H bond via unrolled cluster Newton
+  M-SHAKE/RATTLE.
+- `h_bonds_water`: analytical SETTLE for waters plus M-SHAKE/RATTLE for all
+  non-water X–H clusters.
+
+```shell
+so3lr npt --input solvated.xyz --temperature 300 --pressure 1.0 --dt 3.0 \
+    --constraints h_bonds_water \
+    --hydrogen-mass 4.032 --hydrogen-mass-scope solute \
+    --verlet-skin 0.8 --respa-lr 2 \
+    --md-cycles 1000 --md-steps 1000
+```
+
+Target bond lengths and water geometry are fixed to SO3LR's own thermal-average
+values rather than the input structure's instantaneous distances (for S–H, not
+in the table, the starting geometry's mean is used). Temperature reporting,
+Nosé–Hoover (`nvt`), and g-BAOAB Langevin (`nvt-langevin`) count
+`3N - N_c - 3` degrees of freedom. Constrained X–H bonds cannot break, so do
+not enable `h_bonds` or `h_bonds_water` when modelling proton transfer or
+covalent H reactions.
+
+Under `npt`, `--constraints` automatically selects the isotropic **Monte Carlo
+barostat** (`--npt-barostat mc`, also available without constraints):
+
+- Every `--mc-barostat-interval` steps (default `25`), it proposes a uniform
+  move in `ln V` that scales the orthorhombic box and each connected
+  molecule's centre of mass while keeping intramolecular geometries rigid,
+  adapting its proposal width toward 25–75 % acceptance. Structures covalently
+  bonded to their own periodic image (such as MOFs or covalent crystals) are
+  refused; use unconstrained `mtk` NPT for those.
+- Volume-move Metropolis acceptance compares potential energies on `strict`
+  Flash kernels by default (`--mc-energy-kernels strict`) while MD steps run on
+  `fast` kernels, avoiding the ~0.1–0.3 *k*~B~*T* energy noise of `fast`
+  kernels between nearby volumes (`--mc-energy-kernels md` reuses the MD
+  kernels).
+- Unlike `mtk`, `--npt-barostat mc` needs no per-step virial, so it composes
+  with both `--verlet-skin` and `--respa-lr` under NPT.
 
 ## Related
 

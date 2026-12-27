@@ -45,11 +45,85 @@ from the s/m/l family (see [Legacy SO3LR model](../models.md#legacy-so3lr-model)
 
 #### Added
 
-- An on-disk compile cache, on by default for MD runs and `so3lr opt`: a start
-  reuses the programs JAX compiled in earlier runs. It is in
-  `~/.cache/so3lr/xla`, trimmed to 1 GiB at each start; `SO3LR_COMPILE_CACHE`
-  moves it or turns it off. See
+- Periodic cells of **any shape and orientation** on the single-GPU flash engine:
+  `so3lr nve`, `nvt`, `nvt-langevin`, `npt` (`mtk` barostat: isotropic keeps
+  all cell angles; `semi-isotropic` requires lattice vectors *a* and *b* in the
+  *xy* plane and keeps the angle between them), `so3lr opt`, `so3lr eval`,
+  `FlashCalculator` and `So3lrEngine`, including `--verlet-skin` (perpendicular
+  cell widths at least `3 * (rc + skin)`), `--respa-lr`, PME/P3M k-space and
+  small-cell periodic images. Full 3×3 cells are written to checkpoints, `.hdf5`
+  and `.extxyz`, and `so3lr start` accepts non-orthorhombic cells with a
+  GPU-only note. See [Box size and cell shape](../usage/md.md#box-size).
+- [Hydrogen mass repartitioning](../usage/md.md#hydrogen-mass-repartitioning)
+  across all MD engines (`flash`, `cpu`, `standard`): `--hydrogen-mass`
+  (`hydrogen_mass`, in amu, e.g. `3.024`) and `--hydrogen-mass-scope`
+  (`hydrogen_mass_scope`: `all` or `solute`), enabling `1.5`–`2.0` fs flexible
+  timesteps without bond constraints. Rescales input and restart momenta to
+  preserve per-atom kinetic energy and total momentum, refuses heavy atoms
+  ending below `1.0` amu, and records non-standard masses in HDF5 trajectories
+  (`masses`).
+- [Holonomic bond constraints and the Monte Carlo NPT barostat](../usage/md.md#bond-constraints-and-monte-carlo-npt)
+  on the flash and CPU engines: `--constraints` (`constraints`: `none`, `water`,
+  `h_bonds`, `h_bonds_water`) using analytical zero-trig Miyamoto–Kollman SETTLE
+  for rigid waters and unrolled cluster Newton M-SHAKE/RATTLE for X–H clusters
+  at SO3LR's thermal-average bond lengths (`3N - N_c - 3` degrees of freedom
+  across Nosé–Hoover and g-BAOAB Langevin; `2.0`–`2.5` fs timesteps, or `3.0` fs
+  with `--hydrogen-mass`), paired in NPT with `--npt-barostat mc`
+  (`--mc-barostat-interval`, `--mc-energy-kernels`), which proposes uniform
+  `ln V` moves scaling connected molecule centres of mass in orthorhombic
+  boxes (refusing periodic covalent frameworks) and composes with
+  `--verlet-skin` and `--respa-lr`.
+- An on-disk XLA compile cache, on by default for MD runs and `so3lr opt`: a
+  start reuses the programs JAX compiled in earlier runs. It lives in
+  `~/.cache/so3lr/xla` (isolated per host CPU count, written atomically, and
+  trimmed to 1 GiB of SO3LR's own entries at each start); `SO3LR_COMPILE_CACHE`
+  moves it or turns it off (`0`, `off`, `false`, `no`). See
   [Environment variables](../usage/cli.md#environment-variables).
+- `model.dispersion_ref` (`null`, `'vv'` or `'ts'`) in training configurations,
+  decoupling free-atom dispersion reference tables from `legacy_so3lr_bool`,
+  preserved across fine-tuning and honoured across all calculators, CLI modes,
+  NPT tail corrections and `tune-ewald`. See
+  [Training from scratch](../training/from-scratch.md).
+
+#### Changed
+
+- **1.1–2.0× faster Flash NVT and NPT below 10,000 atoms**: unrolled
+  Nosé–Hoover chain half-steps (a flat ~0.3 ms instead of scanned loops) and
+  32-thread single-GPU PME/P3M spread and gather blocks.
+- **Smaller, faster first-use Flash CUDA kernel builds**: native SASS-only
+  compilation when visible GPUs share one architecture, and compilation of
+  `post.cu` for the model's feature width alone.
+- **Faster `So3lrCalculator`**: NumPy input assembly, cached k-space grids
+  across calls at fixed cell and k-space settings, z-fastest `glp` cell-list
+  numbering across all orthorhombic boxes above three cutoffs per side, and GPU
+  `glp` all-pairs in orthorhombic boxes between two and three cutoffs (such as
+  slabs) up to 10,000 atoms.
+- **Full IEEE `float32` on GPU across the Python API**: `So3lrCalculator`,
+  `to_jax_md` (including first and second derivatives), `So3lrPotential` and
+  `So3lr` now run float32 matrix products in `"highest"` precision by default
+  on GPU, matching CLI MD and `eval` and eliminating TF32 periodic-distance and
+  network-product rounding (`matmul_precision="default"` or
+  `jax.default_matmul_precision` restores TF32).
+
+#### Fixed
+
+- **Isotropic Nosé–Hoover (`mtk`) NPT in fractional coordinates**: removed
+  double box-scaling of fractional positions across `standard`, `flash` and
+  `cpu` engines, and updated `examples/npt_jaxmd.ipynb` and
+  `examples/production_run.ipynb` to use `npt_nose_hoover_fractional`.
+- **P3M stress in tilted cells on CPU**: `So3lrCalculator` stress and
+  `So3lrPotential` strain derivatives now compute the P3M influence function
+  from integer modes so no spurious strain derivative enters.
+- **`So3lrCalculator` `glp` neighbour-list edge cases**: forced updates when the
+  cell changes around unmoved atoms, discarded failed or skewed cell-list
+  allocations, reallocated on long-range pair buffer overflow, replaced `glp`'s
+  mismatched per-cell capacity grid, and routed sparse boxes whose candidate
+  table exceeds `int32` to `"exact"`.
+- **Flash GPU and setup robustness**: added an optimization barrier against an
+  XLA:GPU 0.10.x fusion bug in Flash NPT overflow checks, fixed Pallas
+  long-range cell-table bounds in tilted cells, kept existing kernel state if an
+  orthorhombic↔tilted CUDA rebuild is interrupted, and rejected periodic boxes
+  with negative side lengths up front in `so3lr start`.
 
 ### 0.2.1 — 2026-12-17 { #v0-2-1 }
 

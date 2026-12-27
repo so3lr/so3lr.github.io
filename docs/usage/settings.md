@@ -117,7 +117,7 @@ If both an alias and its canonical key are given, the canonical key wins.
 | `flash_devices` | `1` | Number of GPUs on one node to run flash on. |
 | `flash_kernels` | `auto` | `auto` / `pallas` / `cuda`. See [CUDA kernels](speed.md#cuda-kernels). |
 | `verlet_skin` | `null` | Exact CUDA Verlet neighbor-list skin in Å (e.g. `0.8`; `null` or `0` = off). See [Verlet skin and r-RESPA](speed.md#verlet-skin-and-r-respa). |
-| `respa_lr` | `1` | Symplectic r-RESPA long-range/k-space interval on flash GPU (e.g. `2`; requires `md_steps % respa_lr == 0`; `nve`/`nvt`/`nvt-langevin`; `1` = off). |
+| `respa_lr` | `1` | Symplectic r-RESPA long-range/k-space interval on flash GPU (e.g. `2`; requires `md_steps % respa_lr == 0`; `nve`/`nvt`/`nvt-langevin`, and `npt` with `npt_barostat: mc`; `1` = off). |
 
 The buffer and cell-list keys above apply to the neighbour-list engine only.
 
@@ -133,6 +133,9 @@ The buffer and cell-list keys above apply to the neighbour-list engine only.
 | `md_steps` | `100` | Steps per cycle. |
 | `save_buffer` | `50` | Frames buffered before a write; also the checkpoint interval. |
 | `seed` | `52` | RNG seed. |
+| `hydrogen_mass` | `null` | Hydrogen mass repartitioning: mass of each H in amu (e.g. `3.024` or `4.032`), taken from its bonded heavy atom (`null` = off; `1.008` restores element masses). Refused when a heavy atom would end below 1 amu, or with enhanced sampling. See [Choosing a timestep](md.md#choosing-a-timestep). |
+| `hydrogen_mass_scope` | `all` | With `hydrogen_mass`: `all` (every H, water H included) or `solute` (water H keep 1.008 amu). |
+| `constraints` | `none` | Holonomic bond constraints on the flash and CPU engines: `none`, `water`, `h_bonds` or `h_bonds_water`. Refused on `standard`, with `flash_devices > 1`, fixed atoms, enhanced sampling, or tilted cells. See [Bond constraints](md.md#bond-constraints-and-monte-carlo-npt). |
 | `observables` (`observable`) | `[]` | Quantities to record. See [Observables](../advanced/observables.md). |
 
 ## Thermostat and barostat
@@ -144,7 +147,10 @@ The buffer and cell-list keys above apply to the neighbour-list engine only.
 | `nhc_thermo` | `100.0` | τ_thermostat = `md_dt × nhc_thermo`. |
 | `nhc_baro` | `1000.0` | τ_barostat = `md_dt × nhc_baro`. |
 | `nhc_sy_steps` | `3` | Suzuki–Yoshida steps. |
-| `npt_coupling` | `isotropic` | `isotropic`, or the experimental `semi-isotropic` (see [flexible-cell NPT](md.md#flexible-cell-npt)). |
+| `npt_coupling` | `isotropic` | `isotropic`, or the experimental `semi-isotropic` (see [flexible-cell NPT](md.md#flexible-cell-npt)). On flash GPU with `mtk`, a tilted cell keeps its angles (`semi-isotropic` requires *a* and *b* in the *xy* plane). |
+| `npt_barostat` | `auto` | `mtk` (Nosé–Hoover MTK), `mc` (isotropic Monte Carlo volume moves scaling molecule centres of mass on the flash and CPU engines; the only barostat with `constraints`), or `auto` (`mc` with `constraints`, else `mtk`). |
+| `mc_barostat_interval` | `25` | MD steps between Monte Carlo volume moves (`npt_barostat: mc`); the step size adapts toward 25–75 % acceptance. |
+| `mc_energy_kernels` | `strict` | Flash kernels for the energies compared by Monte Carlo volume moves: `strict` (a second engine on strict kernels when MD steps run fast kernels) or `md` (the MD steps' kernels). |
 | `langevin_thermo` | `1.0` | Dimensionless timescale (> 0); the friction is γ = 1 / (`md_dt` × `langevin_thermo`). |
 | `langevin_removecmmotion` | `true` | Remove centre-of-mass motion. |
 
@@ -176,7 +182,7 @@ See [what a restart preserves](md.md#what-a-restart-preserves).
 
 | Key | Default | Meaning |
 |---|---|---|
-| `fixed_atom_indices` | `null` | 0-based indices of the atoms to freeze. |
+| `fixed_atom_indices` | `null` | 0-based indices of the atoms to freeze in space (for X–H and water bond constraints, see `constraints` under [Dynamics](#dynamics)). |
 | `mobile_atom_indices` | `null` | Alternatively, the atoms allowed to move (all others are frozen). |
 | `atom_mask_path` | `null` | `.npz` file holding either array; explicit YAML keys override it. |
 | `fixed_atom_constraint` | `cartesian_anchor` | How frozen atoms are pinned, `cartesian_anchor` or `fractional`. |

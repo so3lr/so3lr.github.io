@@ -41,6 +41,7 @@ So3lrCalculator(
     charge_embed_total_charge=None,            # None -> the system's total charge
     charge_equilibration_total_charge=None,    # None -> the system's total charge
     neighbor_backend="auto",                   # 'auto' | 'glp' | 'exact'
+    matmul_precision="highest",                # 'highest' (full float32) | 'high' | 'default'
     dtype=None,                                # older spelling of the model's dtype
 )
 ```
@@ -62,7 +63,8 @@ Results are stored in `calc.results`:
 | `dtype` | The older way to set the model's dtype. `np.float64` alone means `precision="float64"`; `np.float32` alone leaves the precision unset (`mixed` with x64). A `dtype` that contradicts `precision` raises an error. Use `precision`. |
 | `charge_embed_total_charge` | Overrides the total charge the network's charge embedding sees. |
 | `charge_equilibration_total_charge` | Overrides the total charge that charge equilibration conserves. |
-| `neighbor_backend` | `auto` uses explicit periodic images when the minimum image would be wrong; `glp` forces the minimum image, `exact` forces explicit images. The [`matscipy` extra](../installation.md#optional-extras) speeds up the explicit search. |
+| `neighbor_backend` | `auto` uses explicit periodic images when the minimum image would be wrong or overflow; `glp` forces the minimum image, `exact` forces explicit images. The [`matscipy` extra](../installation.md#optional-extras) speeds up the explicit search. |
+| `matmul_precision` | Float32 matrix-product precision (`"highest"` runs full IEEE float32 on GPU, avoiding TF32 periodic-distance rounding; `"default"` restores JAX's default). |
 
 `calculate_stress`, `calculate_hessian` and observable `_grad`/`_jac` outputs
 are mutually exclusive.
@@ -98,9 +100,10 @@ FlashCalculator(
 )
 ```
 
-It takes orthorhombic periodic cells, including cells shorter than twice the
+It takes periodic cells of any shape on one GPU (orthorhombic with
+`flash_devices > 1`), including cells shorter than twice the
 cutoffs (summed over their periodic images; see
-[Box size](../usage/md.md#box-size)), or no cell (`pbc=False`), on a GPU where
+[Box size and cell shape](../usage/md.md#box-size)), or no cell (`pbc=False`), on a GPU where
 flash runs (see
 [When flash runs](../usage/speed.md#when-flash-runs)). Anything else raises an
 error that names the reason; `So3lrCalculator` takes any structure. Charge
@@ -152,7 +155,7 @@ compute it:
 
 | Backend | Takes |
 |---|---|
-| flash | Orthorhombic boxes, including ones shorter than twice the cutoffs, or no box, on a GPU where [flash runs](../usage/speed.md#when-flash-runs). Long range in real space, PME, or 4-node P3M. |
+| flash | Boxes of any shape, including ones shorter than twice the cutoffs, or no box, on a GPU where [flash runs](../usage/speed.md#when-flash-runs). Long range in real space, PME, or 4-node P3M. |
 | neighbour lists (`to_jax_md`) | Orthorhombic boxes whose every length is at least twice the sum of the larger cutoff and `skin`, or no box. The lists are updated on the device and allocated again when they overflow. |
 | exact images (`So3lrCalculator` with `neighbor_backend="exact"`) | Any other box, triclinic or thin. The neighbour list is built on the CPU at every call. |
 
@@ -185,8 +188,9 @@ Unlike `so3lr md`, the engine does not switch k-space on for a periodic box: pas
 `kspace_electrostatics="p3m"` (and `kspace_dispersion="pme"`) for the long
 range MD uses by default, and its smearing and spacing to match the CLI's.
 
-K-space dispersion is refused on a box that only the exact images take (a
-triclinic or thin cell), since those have no dispersion in k-space.
+K-space dispersion is refused on a box that falls back to exact images (such as
+a triclinic or thin cell without flash, or with Ewald), since exact images have
+no dispersion in k-space.
 
 The forces are the model's: with PME/P3M, they keep the small mesh net force (see
 [Net force](../advanced/electrostatics.md#net-force)). Remove the net force
@@ -256,7 +260,9 @@ total_energy = energies.sum()
 ```
 
 The gradient with respect to `graph.positions` is not the force; see
-[Forces](../advanced/integrations.md#forces). This name is an alias for
+[Forces](../advanced/integrations.md#forces). On GPU, float32 matrix products
+run in `"highest"` (full IEEE float32) unless `jax_default_matmul_precision` or
+`jax.default_matmul_precision` is set by the caller. This name is an alias for
 `so3lr.potential.make_potential_fn`.
 
 ## `to_jax_md`
@@ -288,7 +294,9 @@ neighbor_fn, neighbor_fn_lr, energy_fn = to_jax_md(
 
 `energy_fn(positions, neighbor=..., neighbor_lr=..., box=...)` returns the
 total energy, or with `has_aux=True` the per-atom energies and the auxiliary
-outputs.
+outputs. On GPU, `energy_fn` and its first and second derivatives run float32
+matrix products in `"highest"` unless the caller sets
+`jax_default_matmul_precision` or `jax.default_matmul_precision`.
 
 !!! warning "`fractional_coordinates` defaults to `True`"
     Pass `fractional_coordinates=False` when you feed cartesian positions.
@@ -325,7 +333,9 @@ So3lr(
 )
 ```
 
-Observable `_grad` / `_jac` suffixes work only through `So3lrCalculator`. See
+Observable `_grad` / `_jac` suffixes work only through `So3lrCalculator`. On
+GPU, float32 matrix products run in `"highest"` unless the caller sets
+`jax_default_matmul_precision` or `jax.default_matmul_precision`. See
 [Gradients and Hessians](../advanced/derivatives.md).
 
 ## Model registry

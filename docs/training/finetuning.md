@@ -174,7 +174,8 @@ If your data has energies, add `energy: 1.0` to `loss_weights`. Pretraining
 used 0.01, but at 0.01 the energies barely train in a fine-tune; at 1.0 they
 train without costing force accuracy in our tests.
 
-The architecture is taken from the checkpoint. A `model:` block may set only
+The architecture (including `model.dispersion_ref`) is taken from the
+checkpoint. A `model:` block may set only
 the residual readout and the [long-range settings for periodic
 data](#periodic-data); other keys are ignored with a warning.
 

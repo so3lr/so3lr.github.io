@@ -13,7 +13,8 @@ so3lr nvt --input box.xyz --temperature 300 --dt 1.0 --md-cycles 1000 --md-steps
 ```
 
 - `--verlet-skin 0.8`: caches short-range neighbor lists with exact per-step forces (`nve`, `nvt`, `nvt-langevin`, `npt`).
-- `--respa-lr 2`: symplectic r-RESPA, evaluating long-range and k-space forces every 2 steps (`nve`, `nvt`, `nvt-langevin`).
+- `--respa-lr 2`: symplectic r-RESPA, evaluating long-range and k-space forces every 2 steps (`nve`, `nvt`, `nvt-langevin`, and `npt` with `--npt-barostat mc`).
+- `--constraints h_bonds_water --hydrogen-mass 4.032 --hydrogen-mass-scope solute --dt 3.0`: 3 fs timesteps on single-GPU Flash (`1.5`–`2.0` fs with `--hydrogen-mass 3.024` alone; see [Choosing a timestep](md.md#choosing-a-timestep)).
 - `--flash-devices N`: add to parallelize across `N` GPUs on one node.
 - `--model so3lr-tauri-s`: fastest model when speed matters most.
 
@@ -34,7 +35,9 @@ three engines, which compute the same energy and forces:
   capability 8.0 or newer. In `v0.2.1`, single-GPU CUDA MD on water is
   **3.3–4.3× faster** than `v0.2.0` across `so3lr-tauri-s/m/l` (**~2× faster**
   in `strict` precision) and **~18–20× faster** than `v0.1.0`'s neighbour-list
-  MD engine (with `--verlet-skin` and `--respa-lr`). With 40 GB of GPU memory,
+  MD engine (with `--verlet-skin` and `--respa-lr`); unrolled Nosé–Hoover
+  chains and 32-thread single-GPU PME/P3M spread/gather blocks add another
+  **1.1–2.0×** speedup in NVT and NPT below 10,000 atoms. With 40 GB of GPU memory,
   the Pallas kernels run up to 9 million atoms in `minimal` mode (2.7 million
   in `fast` / `default`).
 - **cpu**: the [CPU engine](#cpu-engine), hand-written C++ kernels behind the
@@ -68,7 +71,7 @@ Flash runs only when all of the following hold:
 |---|---|
 | Device | An NVIDIA GPU with compute capability 8.0 or newer, or an AMD MI355X with the `XLA_FLAGS` setting below |
 | Model | `so3lr-tauri-s/m/l` (both releases) or the legacy `so3lr` |
-| Box | No box (an isolated molecule), or a periodic orthorhombic box of any size the long range reaches across in at most 16 grid cells: every box down to about 1 Å at `lr_cutoff` 12 Å (see [Box size](md.md#box-size)) |
+| Box | No box (an isolated molecule), or a periodic cell of any shape whose widths the long range reaches across in at most 16 grid cells: every box down to about 1 Å at `lr_cutoff` 12 Å (see [Box size and cell shape](md.md#box-size)). `--flash-devices > 1`, enhanced sampling, `--constraints`, `--npt-barostat mc`, and `tune-ewald` require an axis-aligned orthorhombic box; `semi-isotropic` NPT requires *a* and *b* in the *xy* plane. |
 | Ensemble | `nve`, `nvt`, `nvt-langevin`, or `npt` (isotropic or semi-isotropic) |
 | Long range | Real space, PME, or 4-node P3M (the default for periodic electrostatics) |
 
@@ -95,7 +98,7 @@ export XLA_FLAGS="--xla_gpu_enable_command_buffer="
 | `--flash-devices` | `flash_devices` | `1` | Run on this many GPUs of one node. |
 | `--flash-kernels` | `flash_kernels` | `auto` | `auto`, `pallas` or `cuda`. See [CUDA kernels](#cuda-kernels). |
 | `--verlet-skin` | `verlet_skin` | `None` | Exact CUDA Verlet neighbor-list skin in Å (e.g. `0.8`); caches short-range neighbor lists with exact per-step forces. |
-| `--respa-lr` | `respa_lr` | `1` | Symplectic r-RESPA interval for long-range and k-space forces (e.g. `2`; requires `md_steps % respa_lr == 0`; `nve`/`nvt`/`nvt-langevin`). |
+| `--respa-lr` | `respa_lr` | `1` | Symplectic r-RESPA interval for long-range and k-space forces (e.g. `2`; requires `md_steps % respa_lr == 0`; `nve`/`nvt`/`nvt-langevin`, and `npt` with `npt_barostat: mc`). |
 
 `--flash-devices N` splits a system across several GPUs of one node using slab
 PME and FP16 halo exchanges. `CUDA_VISIBLE_DEVICES` selects the GPUs. Several
@@ -118,13 +121,17 @@ so3lr nvt --input box.xyz --temperature 300 --dt 1.0 --md-cycles 1000 --md-steps
   `npt`, single- and multi-GPU): caches sorted short-range neighbor lists with
   a buffer skin in Å (recommended: `0.8`) and rebuilds automatically whenever
   `2 * max||ΔR|| + box_drift >= skin`. Per-step forces match a fresh rebuild up
-  to floating-point rounding.
-- **`--respa-lr`** (Flash GPU engine, `nve`, `nvt`, and `nvt-langevin`, single-
-  and multi-GPU): single-VJP symplectic r-RESPA splitting that evaluates
-  long-range and k-space forces every `N` steps (e.g. `2`; requires
-  `--md-steps` divisible by `--respa-lr`). It does not apply to `npt`, because
-  the MTK barostat needs the full virial at every step, and is not combined
-  with fixed atoms or enhanced sampling.
+  to floating-point rounding. On one GPU it runs periodic cells of any shape
+  whose perpendicular widths are at least `3 * (rc + skin)` (orthorhombic boxes
+  with `--flash-devices > 1`), and composes with `--constraints` and
+  `--npt-barostat mc`.
+- **`--respa-lr`** (Flash GPU engine, `nve`, `nvt`, `nvt-langevin`, and `npt`
+  with `--npt-barostat mc`, single- and multi-GPU): single-VJP symplectic
+  r-RESPA splitting that evaluates long-range and k-space forces every `N`
+  steps (e.g. `2`; requires `--md-steps` divisible by `--respa-lr`). On one GPU
+  it runs periodic cells of any shape and composes with `--constraints`. It
+  does not apply to `mtk` NPT, because the MTK barostat needs the full virial
+  at every step, and is not combined with fixed atoms or enhanced sampling.
 
 ### CUDA kernels
 
@@ -172,7 +179,10 @@ kernels; the terminal display shows which under `Kernels`.
 
 `nvcc` builds the kernels on first use, once per model, GPU architecture,
 compiler and JAX version, into `$SO3LR_CUDA_CACHE` (default
-`~/.cache/so3lr/flash_cuda`). It is found through `SO3LR_NVCC`, `CUDA_HOME`,
+`~/.cache/so3lr/flash_cuda`). Where all visible GPUs share one compute
+capability, `nvcc` compiles native SASS for that architecture alone (skipping
+embedded PTX) and builds the post-processing kernel for the model's feature
+width only. It is found through `SO3LR_NVCC`, `CUDA_HOME`,
 the `PATH` or `/usr/local/cuda`. With `--flash-kernels auto`, a run that the
 kernels do not cover (an AMD or older GPU, tiles that do not fit, another
 model, `float64`, a memory mode of the Pallas kernels' own, no `nvcc`, or too
@@ -269,9 +279,12 @@ acceleration — no Homebrew or external OpenMP library is needed.
 
 ### What the CPU engine runs
 
-- NVE, NVT (Nosé–Hoover chain and Langevin), isotropic and semi-isotropic NPT, fixed atoms and
-  FIRE, through the same driver as the [flash engine](#gpu-flash-engine): the same integrators,
-  logs, trajectories and restart files.
+- NVE, NVT (Nosé–Hoover chain and Langevin), isotropic and semi-isotropic NPT,
+  [hydrogen mass repartitioning](md.md#hydrogen-mass-repartitioning),
+  [holonomic bond constraints and the Monte Carlo barostat](md.md#bond-constraints-and-monte-carlo-npt),
+  fixed atoms and FIRE, through the same driver as the
+  [flash engine](#gpu-flash-engine): the same integrators, logs, trajectories
+  and restart files.
 - Orthorhombic boxes at least twice the larger cutoff across, or no box. With the
   [long-range defaults](cli.md#long-range-defaults), a box under 20 Å gets a cutoff that fits it.
   Under NPT, a box that shrinks below the limit stops the run after writing a restart file.

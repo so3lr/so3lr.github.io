@@ -81,9 +81,10 @@ These are starting settings, not a tuning result; check convergence for your
 system. A cutoff you enter must fit the cell: twice the larger of the model's
 short-range cutoff and `lr_cutoff` must fit the minimum cell height. For NPT,
 setup checks against 97% of that height, leaving room for the box to shrink at
-the start; the runtime still checks every later cell. Periodic MD needs a
-positive, axis-aligned orthorhombic cell, and NPT a cell periodic along all
-three axes.
+the start; the runtime still checks every later cell. Periodic MD needs a cell
+periodic along all three axes with three independent vectors (boxes with
+negative side lengths are refused); non-orthorhombic cells are accepted with a
+note that MD runs on a GPU only.
 
 The review groups the run into System, Dynamics and Output. It shows the run
 length, the trajectory frames, how often a checkpoint is written, and the files

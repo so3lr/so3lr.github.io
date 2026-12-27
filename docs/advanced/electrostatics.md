@@ -70,16 +70,20 @@ cycles (100 when unset, never with `kspace_npt_cycles: null`).
 
 ### Box size, cell shape and engine
 
-- **Cell shape.** MD runs orthorhombic cells only. The
-  [ASE calculator](#from-the-ase-calculator) takes any cell shape.
+- **Cell shape.** Single-GPU flash runs periodic cells of any shape in MD,
+  `opt` and `eval` (`semi-isotropic` NPT requires lattice vectors *a* and *b*
+  in the *xy* plane; `--constraints`, `--npt-barostat mc`, `--flash-devices > 1`,
+  enhanced sampling, `tune-ewald`, `--engine cpu` and `--engine standard`
+  require a positive, axis-aligned orthorhombic cell). The
+  [ASE calculators](#from-the-ase-calculator) take any cell shape.
 - **Box size.** The [flash engine](../usage/speed.md#when-flash-runs) takes
-  small boxes. On the neighbour-list engine every box length must be at least
+  small boxes. On the neighbour-list and CPU engines every box length must be at least
   twice `lr_cutoff` (20 Å at the 10 Å k-space default). Unless you set
   `--lr-cutoff`, a smaller periodic box gets a cutoff of 0.45 × its smallest
   height and a 1 Å mesh, with both terms in k-space. When you lower
   `--lr-cutoff` yourself, keep dispersion in k-space too, because `lr_cutoff`
   truncates the real-space dispersion. An `lr_cutoff` below 10 Å is accepted
-  only with k-space electrostatics on. See [Box size](../usage/md.md#box-size).
+  only with k-space electrostatics on. See [Box size and cell shape](../usage/md.md#box-size).
 - **Engine.** The flash engine and the [CPU engine](../usage/speed.md#cpu-engine)
   run PME (electrostatics and dispersion) and 4-node P3M (electrostatics).
   Ewald, non-4-node P3M, an explicit `kspace_npt_cycles` and the dispersion
