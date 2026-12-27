@@ -513,6 +513,7 @@ own.
 | `CUDA_VISIBLE_DEVICES` | GPUs visible to the process. |
 | `JAX_PLATFORMS=cpu` | Force CPU even when a GPU is available. |
 | `SO3LR_CUDA_CACHE` | Where flash's [CUDA kernels](speed.md#cuda-kernels) are built (default `~/.cache/so3lr/flash_cuda`). |
+| `SO3LR_COMPILE_CACHE` | Where MD runs and `so3lr opt` keep the programs JAX compiled, so later runs start faster (default `~/.cache/so3lr/xla`, or `$XDG_CACHE_HOME/so3lr/xla`). Each start trims it to 1 GiB, deleting the entries unused the longest first. Set a directory to move it, `0` or `off` to turn it off. `JAX_COMPILATION_CACHE_DIR` and [`SO3LR_CPU_COMPILE_CACHE`](speed.md#cpu-environment-variables) take precedence: with either set, this cache is off. |
 | `SO3LR_NVCC`, `CUDA_HOME` | Locate `nvcc` for the CUDA kernels (`SO3LR_NVCC` is the path to `nvcc` itself); tried before the `PATH` and `/usr/local/cuda`. |
 | `SO3LR_FLASH_PRECISION` | `fast` or `strict`: flash's [kernel precision](speed.md#kernel-precision) for every command, in place of each command's default. `SO3LR_CUDA_PRECISION` and `SO3LR_PALLAS_PRECISION` set it for one kind of kernels. |
 | `SO3LR_CPU_THREADS`, `SO3LR_CXX`, ... | The [CPU engine](speed.md#cpu-environment-variables)'s threads, compiler and caches. |

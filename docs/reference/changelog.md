@@ -41,6 +41,16 @@ from the s/m/l family (see [Legacy SO3LR model](../models.md#legacy-so3lr-model)
 
 ## Package
 
+### Unreleased — on `main` { #unreleased }
+
+#### Added
+
+- An on-disk compile cache, on by default for MD runs and `so3lr opt`: a start
+  reuses the programs JAX compiled in earlier runs. It is in
+  `~/.cache/so3lr/xla`, trimmed to 1 GiB at each start; `SO3LR_COMPILE_CACHE`
+  moves it or turns it off. See
+  [Environment variables](../usage/cli.md#environment-variables).
+
 ### 0.2.1 — 2026-12-17 { #v0-2-1 }
 
 The [v0.2.1 release](https://github.com/general-molecular-simulations/so3lr/releases/tag/v0.2.1):

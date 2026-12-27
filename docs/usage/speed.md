@@ -327,7 +327,7 @@ kernels.
 | `SO3LR_CPU_INTERLEAVE` | Through the command line where a socket spans four or more NUMA nodes: `auto` (default), `socket`, `all` or `0` (no interleaving). |
 | `SO3LR_CXX` | The C++ compiler (default `g++`, then `c++`). |
 | `SO3LR_CPU_CACHE` | Where the compiled kernels go (default `~/.cache/so3lr/flash_cpu`). |
-| `SO3LR_CPU_COMPILE_CACHE` | A directory for JAX's persistent compilation cache, so a new process starts faster. |
+| `SO3LR_CPU_COMPILE_CACHE` | A directory for JAX's persistent compilation cache, so a new process starts faster. Needed only from Python: MD runs and `so3lr opt` keep [a cache by default](cli.md#environment-variables), which setting this turns off, for GPU runs too. |
 | `SO3LR_CPU_KEEP_MEMORY` | `0` leaves glibc's malloc as it is (default: freed memory is kept, with one arena). |
 | `SO3LR_CPU_SME` | `0` / `false` / `off` disables ARMv9 SME2 matrix kernels on SME2-capable Apple Silicon (auto-detected by default). |
 | `MALLOC_ARENA_MAX=1` | Needed only where JAX starts before the engine is built from Python. |
