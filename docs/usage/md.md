@@ -140,8 +140,9 @@ three engines that compute the same energy and forces:
   symplectic r-RESPA (`--respa-lr`), and multi-GPU scaling (`--flash-devices`).
 - **cpu** (`--engine cpu`): hand-written C++ kernels for Linux x86-64 and
   Apple Silicon machines without a GPU.
-- **standard** (`--engine standard`): the JAX-MD neighbour-list potential,
-  supporting every setting on any JAX backend.
+- **standard** (`--engine standard`): the JAX-MD neighbour-list potential, on
+  any JAX backend. It does not run `--constraints`, `--npt-barostat mc`,
+  `--verlet-skin` or `--respa-lr` above 1.
 
 See [Speed](speed.md) for the fastest GPU and CPU settings, engine
 requirements, CUDA/Pallas details, kernel precision (`fast`/`strict`), and CPU
@@ -277,8 +278,10 @@ saved, preserving:
 Loading a checkpoint into a different ensemble, or with `restart_reset: true`,
 keeps positions, momenta, masses and the box, but starts the
 thermostat/barostat state and the cycle counter fresh. An NPT checkpoint
-resumes only with the `npt_coupling` and barostat kind (`mtk` vs `mc`) it was
-written with (unless `restart_reset: true`). A checkpoint written by an HMR run
+resumes only with the `npt_coupling` it was written with (unless
+`restart_reset: true`). Switching the barostat (`mtk` ↔ `mc`) keeps positions,
+momenta, masses and the box, and starts the thermostat, barostat and cycle
+counter fresh. A checkpoint written by an HMR run
 keeps its repartitioned masses when `--hydrogen-mass` is left unset; passing a
 new `--hydrogen-mass` (`1.008` to restore standard element masses) rescales
 momenta by `sqrt(m_new / m_old)` so per-atom kinetic energy
@@ -387,12 +390,12 @@ systems containing hydrogen (`1.0` fs is often suitable for thermostatted
 condensed-phase runs; check [energy drift](#monitoring-stability) on your
 system). Larger timesteps require slowing or constraining the X–H stretch:
 
-| Setup | Recommended `--dt` | Engines |
+| Setup | `--dt` | Engines |
 |---|---|---|
-| Standard masses, flexible bonds | `0.5`–`1.0` fs | `flash`, `cpu`, `standard` |
-| `--hydrogen-mass 3.024` (flexible bonds) | `1.5`–`2.0` fs | `flash`, `cpu`, `standard` |
-| `--constraints h_bonds_water` (standard masses) | `2.0`–`2.5` fs | `flash`, `cpu` (orthorhombic / gas phase) |
-| `--constraints h_bonds_water --hydrogen-mass 4.032 --hydrogen-mass-scope solute` | `3.0` fs | `flash`, `cpu` (orthorhombic / gas phase) |
+| Standard masses, flexible bonds | 0.5–1.0 fs | `flash`, `cpu`, `standard` |
+| `--hydrogen-mass 3.024` (flexible bonds) | 1.5–2.0 fs | `flash`, `cpu`, `standard` |
+| `--constraints h_bonds_water` (standard masses) | 2.0–2.5 fs | `flash`, `cpu` (orthorhombic / gas phase) |
+| `--constraints h_bonds_water`, `--hydrogen-mass 4.032`, `--hydrogen-mass-scope solute` | 3.0 fs | `flash`, `cpu` (orthorhombic / gas phase) |
 
 ### Hydrogen mass repartitioning { #hydrogen-mass-repartitioning }
 
@@ -435,10 +438,10 @@ or gas phase, without frozen atoms or enhanced sampling), `--constraints`
   non-water X–H clusters.
 
 ```shell
-so3lr npt --input solvated.xyz --temperature 300 --pressure 1.0 --dt 3.0 \
-    --constraints h_bonds_water \
+so3lr npt --input solvated.xyz --temperature 300 \
+    --pressure 1.0 --dt 3.0 --constraints h_bonds_water \
     --hydrogen-mass 4.032 --hydrogen-mass-scope solute \
-    --verlet-skin 0.8 --respa-lr 2 \
+    --verlet-skin 0.8 --respa-lr 2 --mc-barostat-interval 20 \
     --md-cycles 1000 --md-steps 1000
 ```
 
@@ -453,7 +456,8 @@ covalent H reactions.
 Under `npt`, `--constraints` automatically selects the isotropic **Monte Carlo
 barostat** (`--npt-barostat mc`, also available without constraints):
 
-- Every `--mc-barostat-interval` steps (default `25`), it proposes a uniform
+- Every `--mc-barostat-interval` steps (default `25`; adjusted, with a warning,
+  when it does not fit `--md-steps` and `--respa-lr`), it proposes a uniform
   move in `ln V` that scales the orthorhombic box and each connected
   molecule's centre of mass while keeping intramolecular geometries rigid,
   adapting its proposal width toward 25–75 % acceptance. Structures covalently
@@ -469,7 +473,7 @@ barostat** (`--npt-barostat mc`, also available without constraints):
 
 ## Related
 
-- [Speed](speed.md): GPU Flash engine, Verlet skin, r-RESPA, CUDA kernels, and the CPU engine
+- [Speed](speed.md): GPU Flash engine, Verlet skin, r-RESPA, CUDA kernels, the CPU engine, and [larger-timestep recipes](speed.md#larger-timesteps)
 - [Settings file reference](settings.md): every key
 - [Command line](cli.md#running-on-a-cluster): batch jobs and chaining restarts
 - [Long-range electrostatics](../advanced/electrostatics.md): Ewald/PME/P3M for periodic systems

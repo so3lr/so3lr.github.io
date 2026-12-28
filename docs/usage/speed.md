@@ -14,7 +14,7 @@ so3lr nvt --input box.xyz --temperature 300 --dt 1.0 --md-cycles 1000 --md-steps
 
 - `--verlet-skin 0.8`: caches short-range neighbor lists with exact per-step forces (`nve`, `nvt`, `nvt-langevin`, `npt`).
 - `--respa-lr 2`: symplectic r-RESPA, evaluating long-range and k-space forces every 2 steps (`nve`, `nvt`, `nvt-langevin`, and `npt` with `--npt-barostat mc`).
-- `--constraints h_bonds_water --hydrogen-mass 4.032 --hydrogen-mass-scope solute --dt 3.0`: 3 fs timesteps on single-GPU Flash (`1.5`–`2.0` fs with `--hydrogen-mass 3.024` alone; see [Choosing a timestep](md.md#choosing-a-timestep)).
+- `--constraints h_bonds_water --hydrogen-mass 4.032 --hydrogen-mass-scope solute --dt 3.0`: 3 fs timesteps on single-GPU Flash (`1.5`–`2.0` fs with `--hydrogen-mass 3.024` alone; see [Larger timesteps](#larger-timesteps)).
 - `--flash-devices N`: add to parallelize across `N` GPUs on one node.
 - `--model so3lr-tauri-s`: fastest model when speed matters most.
 
@@ -35,15 +35,16 @@ three engines, which compute the same energy and forces:
   capability 8.0 or newer. In `v0.2.1`, single-GPU CUDA MD on water is
   **3.3–4.3× faster** than `v0.2.0` across `so3lr-tauri-s/m/l` (**~2× faster**
   in `strict` precision) and **~18–20× faster** than `v0.1.0`'s neighbour-list
-  MD engine (with `--verlet-skin` and `--respa-lr`); unrolled Nosé–Hoover
-  chains and 32-thread single-GPU PME/P3M spread/gather blocks add another
-  **1.1–2.0×** speedup in NVT and NPT below 10,000 atoms. With 40 GB of GPU memory,
+  MD engine (with `--verlet-skin` and `--respa-lr`). Since then, unrolled
+  Nosé–Hoover chains and 32-thread single-GPU PME/P3M spread/gather blocks add
+  another **1.1–2.0×** speedup in NVT and NPT below 10,000 atoms. With 40 GB of GPU memory,
   the Pallas kernels run up to 9 million atoms in `minimal` mode (2.7 million
   in `fast` / `default`).
 - **cpu**: the [CPU engine](#cpu-engine), hand-written C++ kernels behind the
   same driver as flash, for machines without a GPU.
-- **standard**: the jax-md neighbour-list potential, which runs every setting on
-  any JAX backend.
+- **standard**: the jax-md neighbour-list potential, on any JAX backend. It
+  does not run `--constraints`, `--npt-barostat mc`, `--verlet-skin` or
+  `--respa-lr` above 1.
 
 With `--engine auto` (the default), SO3LR runs flash whenever it supports the
 other settings, and the neighbour-list engine otherwise. It never picks the CPU
@@ -345,3 +346,48 @@ kernels.
 | `SO3LR_CPU_SME` | `0` / `false` / `off` disables ARMv9 SME2 matrix kernels on SME2-capable Apple Silicon (auto-detected by default). |
 | `MALLOC_ARENA_MAX=1` | Needed only where JAX starts before the engine is built from Python. |
 | `OMP_WAIT_POLICY`, `GOMP_SPINCOUNT` | `PASSIVE` and `10000` unless set: OpenMP's threads spin briefly, then sleep between calls. |
+
+## Larger timesteps (HMR and SETTLE/RATTLE) { #larger-timesteps }
+
+Increasing the MD timestep from `0.5` fs to `1.5`–`3.0` fs multiplies throughput
+(`ns/day`) directly on top of `--verlet-skin` and `--respa-lr`:
+
+| Setup | `--dt` | Where it runs |
+|---|---|---|
+| Standard masses, flexible bonds | 0.5–1.0 fs | `flash`, `cpu`, `standard` |
+| `--hydrogen-mass 3.024` (flexible bonds) | 1.5–2.0 fs | `flash`, `cpu`, `standard` |
+| `--constraints h_bonds_water` (SETTLE + RATTLE) | 2.0–2.5 fs | single-GPU `flash` and `cpu` (orthorhombic / gas phase) |
+| `--constraints h_bonds_water`, `--hydrogen-mass 4.032`, `--hydrogen-mass-scope solute` | 3.0 fs | single-GPU `flash` and `cpu` (orthorhombic / gas phase) |
+
+- **Flexible 1.5–2.0 fs (`--hydrogen-mass`)**: transfers mass from bonded heavy
+  atoms to hydrogens while preserving total mass and equilibrium averages, and
+  runs across all three engines (including multi-GPU `--flash-devices` and
+  tilted cells on single-GPU Flash):
+
+    ```shell
+    so3lr nvt --input solvated.xyz --temperature 300 --dt 1.5 \
+        --hydrogen-mass 3.024 --verlet-skin 0.8 --respa-lr 2 \
+        --md-cycles 1000 --md-steps 1000
+    ```
+
+- **Constrained 2.0–3.0 fs (`--constraints` and `--npt-barostat mc`)**: uses
+  analytical zero-trig Miyamoto–Kollman SETTLE for rigid waters (`water`) and
+  unrolled Newton M-SHAKE/RATTLE for X–H clusters (`h_bonds`, or
+  `h_bonds_water` for both) on single-GPU Flash and `--engine cpu`. Under `npt`,
+  `--constraints` automatically selects the isotropic Monte Carlo barostat
+  (`--npt-barostat mc`), which needs no per-step virial and therefore composes
+  with both `--verlet-skin` and `--respa-lr` in NPT too:
+
+    ```shell
+    so3lr npt --input solvated.xyz --temperature 300 \
+        --pressure 1.0 --dt 3.0 --constraints h_bonds_water \
+        --hydrogen-mass 4.032 --hydrogen-mass-scope solute \
+        --verlet-skin 0.8 --respa-lr 2 --mc-barostat-interval 20 \
+        --md-cycles 1000 --md-steps 1000
+    ```
+
+See [Choosing a timestep](md.md#choosing-a-timestep) for degrees of freedom
+(`3N - N_c - 3`), thermal-average constraint lengths, Monte Carlo volume-move
+options (`--mc-barostat-interval`, `--mc-energy-kernels`), restart mass
+rescaling, and physical caveats (proton transfer and periodic covalent
+frameworks).

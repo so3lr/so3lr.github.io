@@ -84,8 +84,10 @@ ON BY DEFAULT (do not try to "enable" these)
 - The energy-drift watchdog (a warning, not an abort).
 - Persistent XLA compile cache (~/.cache/so3lr/xla, 1 GiB cap, controlled
   by SO3LR_COMPILE_CACHE) for MD runs and so3lr opt.
-- Full IEEE float32 matmul precision ("highest") on GPU across CLI MD/opt/eval,
-  So3lrCalculator, FlashCalculator, So3lrEngine, So3lrPotential, and to_jax_md.
+- Full IEEE float32 matmul precision ("highest") on GPU for the
+  neighbour-list engine and the Python calculators (So3lrCalculator,
+  So3lrEngine, So3lrPotential, and to_jax_md). Flash's GPU kernels use their
+  own precision (--flash-kernels: fast mixed FP16, strict TF32x3).
 - Adaptive robust loss, when training from scratch.
 
 SILENTLY IGNORED
@@ -101,12 +103,13 @@ WILL NOT WORK
 - Several GPUs for one simulation, EXCEPT flash with
   --flash-devices N (GPUs of one node, orthorhombic boxes only). The
   neighbour-list engine is single-device; nothing runs across nodes.
-- Non-orthorhombic (tilted / triclinic) periodic cells on --engine standard,
-  --engine cpu, --flash-devices > 1, enhanced sampling, --constraints,
-  --npt-barostat mc, or so3lr tune-ewald. Single-GPU flash runs periodic
-  cells of ANY shape across MD (semi-isotropic NPT requires lattice vectors
-  a and b in the xy plane), opt, eval, FlashCalculator, and So3lrEngine;
-  So3lrCalculator also takes any cell shape.
+- Non-orthorhombic (tilted / triclinic) periodic cells on --engine cpu,
+  MD or opt with --engine standard, --flash-devices > 1, enhanced sampling,
+  --constraints, --npt-barostat mc, or flash-accelerated tune-ewald.
+  Single-GPU flash runs periodic cells of ANY shape across MD (semi-isotropic
+  NPT requires lattice vectors a and b in the xy plane), opt, eval,
+  FlashCalculator, and So3lrEngine; eval and tune-ewald also take tilted cells
+  on the neighbour-list engine, and So3lrCalculator takes any cell shape.
 - On the NEIGHBOUR-LIST and CPU engines, a periodic box shorter than
   2 x lr_cutoff on any side is refused. The flash engine takes
   small boxes (see md.md#box-size). With no --lr-cutoff given, a

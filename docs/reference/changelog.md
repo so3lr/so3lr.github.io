@@ -88,7 +88,7 @@ from the s/m/l family (see [Legacy SO3LR model](../models.md#legacy-so3lr-model)
 #### Changed
 
 - **1.1–2.0× faster Flash NVT and NPT below 10,000 atoms**: unrolled
-  Nosé–Hoover chain half-steps (a flat ~0.3 ms instead of scanned loops) and
+  Nosé–Hoover chain half-steps (removing a flat ~0.3 ms per step) and
   32-thread single-GPU PME/P3M spread and gather blocks.
 - **Smaller, faster first-use Flash CUDA kernel builds**: native SASS-only
   compilation when visible GPUs share one architecture, and compilation of
@@ -101,9 +101,10 @@ from the s/m/l family (see [Legacy SO3LR model](../models.md#legacy-so3lr-model)
 - **Full IEEE `float32` on GPU across the Python API**: `So3lrCalculator`,
   `to_jax_md` (including first and second derivatives), `So3lrPotential` and
   `So3lr` now run float32 matrix products in `"highest"` precision by default
-  on GPU, matching CLI MD and `eval` and eliminating TF32 periodic-distance and
-  network-product rounding (`matmul_precision="default"` or
-  `jax.default_matmul_precision` restores TF32).
+  on GPU, matching the command line's neighbour-list engine and eliminating
+  TF32 periodic-distance and network-product rounding
+  (`matmul_precision="default"` or `jax.default_matmul_precision` restores
+  TF32).
 
 #### Fixed
 
@@ -120,10 +121,8 @@ from the s/m/l family (see [Legacy SO3LR model](../models.md#legacy-so3lr-model)
   mismatched per-cell capacity grid, and routed sparse boxes whose candidate
   table exceeds `int32` to `"exact"`.
 - **Flash GPU and setup robustness**: added an optimization barrier against an
-  XLA:GPU 0.10.x fusion bug in Flash NPT overflow checks, fixed Pallas
-  long-range cell-table bounds in tilted cells, kept existing kernel state if an
-  orthorhombic↔tilted CUDA rebuild is interrupted, and rejected periodic boxes
-  with negative side lengths up front in `so3lr start`.
+  XLA:GPU 0.10.x fusion bug in Flash NPT overflow checks, and rejected periodic
+  boxes with negative side lengths up front in `so3lr start`.
 
 ### 0.2.1 — 2026-12-17 { #v0-2-1 }
 

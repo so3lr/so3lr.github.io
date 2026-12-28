@@ -149,7 +149,7 @@ The buffer and cell-list keys above apply to the neighbour-list engine only.
 | `nhc_sy_steps` | `3` | Suzuki–Yoshida steps. |
 | `npt_coupling` | `isotropic` | `isotropic`, or the experimental `semi-isotropic` (see [flexible-cell NPT](md.md#flexible-cell-npt)). On flash GPU with `mtk`, a tilted cell keeps its angles (`semi-isotropic` requires *a* and *b* in the *xy* plane). |
 | `npt_barostat` | `auto` | `mtk` (Nosé–Hoover MTK), `mc` (isotropic Monte Carlo volume moves scaling molecule centres of mass on the flash and CPU engines; the only barostat with `constraints`), or `auto` (`mc` with `constraints`, else `mtk`). |
-| `mc_barostat_interval` | `25` | MD steps between Monte Carlo volume moves (`npt_barostat: mc`); the step size adapts toward 25–75 % acceptance. |
+| `mc_barostat_interval` | `25` | MD steps between Monte Carlo volume moves (`npt_barostat: mc`; adjusted, with a warning, when it does not fit `md_steps` and `respa_lr`); the step size adapts toward 25–75 % acceptance. |
 | `mc_energy_kernels` | `strict` | Flash kernels for the energies compared by Monte Carlo volume moves: `strict` (a second engine on strict kernels when MD steps run fast kernels) or `md` (the MD steps' kernels). |
 | `langevin_thermo` | `1.0` | Dimensionless timescale (> 0); the friction is γ = 1 / (`md_dt` × `langevin_thermo`). |
 | `langevin_removecmmotion` | `true` | Remove centre-of-mass motion. |

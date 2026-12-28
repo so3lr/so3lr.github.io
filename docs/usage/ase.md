@@ -58,7 +58,7 @@ only its relative energies are meaningful.
 | `charge_embed_total_charge` | `None` | Charge seen only by the charge embedding; `None` follows the structure. |
 | `charge_equilibration_total_charge` | `None` | Charge that charge equilibration conserves to; `None` follows the structure. |
 | `neighbor_backend` | `"auto"` | Periodic neighbour list: `"auto"`, `"glp"` or `"exact"`. See [below](#small-and-skewed-cells). |
-| `matmul_precision` | `"highest"` | JAX float32 matmul precision: `"highest"` runs full IEEE float32 (matching MD and `eval`); `"default"` allows TF32 on GPU, which is faster in `mixed` precision but rounds float32 periodic cell-position products by up to 0.03 Å. |
+| `matmul_precision` | `"highest"` | JAX float32 matmul precision: `"highest"` runs full IEEE float32 (matching the command line's neighbour-list engine); `"default"` allows TF32 on GPU, which is faster in `mixed` precision but rounds float32 periodic cell-position products by up to 0.03 Å. |
 
 `calculate_stress`, `calculate_hessian` and observable gradients are mutually
 exclusive.

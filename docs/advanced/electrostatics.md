@@ -72,9 +72,10 @@ cycles (100 when unset, never with `kspace_npt_cycles: null`).
 
 - **Cell shape.** Single-GPU flash runs periodic cells of any shape in MD,
   `opt` and `eval` (`semi-isotropic` NPT requires lattice vectors *a* and *b*
-  in the *xy* plane; `--constraints`, `--npt-barostat mc`, `--flash-devices > 1`,
-  enhanced sampling, `tune-ewald`, `--engine cpu` and `--engine standard`
-  require a positive, axis-aligned orthorhombic cell). The
+  in the *xy* plane). `--constraints`, `--npt-barostat mc`, `--flash-devices > 1`,
+  enhanced sampling, `--engine cpu`, and MD or `opt` with `--engine standard`
+  require a positive, axis-aligned orthorhombic cell; `eval` and `tune-ewald`
+  also take tilted cells on the neighbour-list engine. The
   [ASE calculators](#from-the-ase-calculator) take any cell shape.
 - **Box size.** The [flash engine](../usage/speed.md#when-flash-runs) takes
   small boxes. On the neighbour-list and CPU engines every box length must be at least

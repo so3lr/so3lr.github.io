@@ -119,8 +119,8 @@ the values recorded in the structure file (`charge`, `multiplicity` or `spin`,
 read as in `so3lr eval`) or describe an impossible electron count.
 
 For a molecule in vacuum, use `--lr-cutoff 100`; at 12 Å its electrostatics
-and dispersion are truncated. On the neighbour-list engine, a periodic box must
-be at least 2 × `lr_cutoff` across; flash takes smaller boxes (see
+and dispersion are truncated. On the neighbour-list and CPU engines, a periodic
+box must be at least 2 × `lr_cutoff` across; flash takes smaller boxes (see
 [Box size](md.md#box-size)).
 
 ### Long-range defaults
@@ -259,7 +259,7 @@ See [Speed](speed.md#engines). `opt` and `eval` take these flags too
 | `--pressure` | `1.0` | Pressure in bar. |
 | `--nhc-baro` | `1000.0` | Barostat damping multiplier, τ = `dt × nhc_baro`. |
 | `--npt-barostat` | `auto` | `mtk` (Nosé–Hoover MTK), `mc` (isotropic Monte Carlo volume moves scaling molecule centres of mass on the flash and CPU engines; the only barostat with `--constraints`), or `auto` (`mc` with `--constraints`, else `mtk`). |
-| `--mc-barostat-interval` | `25` | MD steps between Monte Carlo volume moves (`--npt-barostat mc`). |
+| `--mc-barostat-interval` | `25` | MD steps between Monte Carlo volume moves (`--npt-barostat mc`; adjusted, with a warning, when it does not fit `--md-steps` and `--respa-lr`). |
 | `--mc-energy-kernels` | `strict` | Flash kernels for the energies compared by Monte Carlo volume moves: `strict` (a second engine on strict kernels when MD steps run fast kernels) or `md` (the MD steps' kernels). |
 
 From the command line, the box couples isotropically (semi-isotropic is a
