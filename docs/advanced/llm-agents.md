@@ -21,8 +21,16 @@ over general knowledge.
 UNITS AND DEFAULTS
 - --pressure / md_P is in BAR, not atm.
 - --dt / md_dt is in FEMTOSECONDS in the CLI and settings file.
-- Use dt = 0.5 fs. SO3LR has no SHAKE/RATTLE, so X-H stretches are
-  integrated explicitly. Do not use 2 fs.
+- Use dt = 0.5 fs by default (1.0 fs is often suitable for thermostatted
+  condensed-phase runs). Do NOT use 2-3 fs without hydrogen mass
+  repartitioning or bond constraints:
+  * --hydrogen-mass 3.024 (YAML: hydrogen_mass: 3.024, --hydrogen-mass-scope
+    all|solute) enables 1.5-2.0 fs flexible MD across all engines.
+  * --constraints water|h_bonds|h_bonds_water (SETTLE + RATTLE on flash
+    and cpu engines; 3N - N_c - 3 DOF; X-H constraints prevent proton
+    transfer) enables 2.0-2.5 fs, or 3.0 fs combined with
+    --hydrogen-mass 4.032 --hydrogen-mass-scope solute. Under NPT,
+    --constraints automatically selects --npt-barostat mc.
 - energy_drift_threshold is meV/atom/ps (default 0.1), not eV/atom.
 - PERIODIC structures (pbc in all three axes) get P3M for
   electrostatics AND PME for dispersion by default in the CLI (MD, opt, eval,
@@ -74,6 +82,12 @@ ON BY DEFAULT (do not try to "enable" these)
   "Engine:" line says which ran and why. auto never picks the CPU
   engine: on a machine without a GPU, ask for it with --engine cpu.
 - The energy-drift watchdog (a warning, not an abort).
+- Persistent XLA compile cache (~/.cache/so3lr/xla, 1 GiB cap, controlled
+  by SO3LR_COMPILE_CACHE) for MD runs and so3lr opt.
+- Full IEEE float32 matmul precision ("highest") on GPU for the
+  neighbour-list engine and the Python calculators (So3lrCalculator,
+  So3lrEngine, So3lrPotential, and to_jax_md). Flash's GPU kernels use their
+  own precision (--flash-kernels: fast mixed FP16, strict TF32x3).
 - Adaptive robust loss, when training from scratch.
 
 SILENTLY IGNORED
@@ -87,18 +101,33 @@ SILENTLY IGNORED
 
 WILL NOT WORK
 - Several GPUs for one simulation, EXCEPT flash with
-  --flash-devices N (GPUs of one node). The neighbour-list engine is
-  single-device; nothing runs across nodes.
-- On the NEIGHBOUR-LIST engine, a periodic box shorter than
+  --flash-devices N (GPUs of one node, orthorhombic boxes only). The
+  neighbour-list engine is single-device; nothing runs across nodes.
+- Non-orthorhombic (tilted / triclinic) periodic cells on --engine cpu,
+  MD or opt with --engine standard, --flash-devices > 1, enhanced sampling,
+  --constraints, --npt-barostat mc, or flash-accelerated tune-ewald.
+  Single-GPU flash runs periodic cells of ANY shape across MD (semi-isotropic
+  NPT requires lattice vectors a and b in the xy plane), opt, eval,
+  FlashCalculator, and So3lrEngine; eval and tune-ewald also take tilted cells
+  on the neighbour-list engine, and So3lrCalculator takes any cell shape.
+- On the NEIGHBOUR-LIST and CPU engines, a periodic box shorter than
   2 x lr_cutoff on any side is refused. The flash engine takes
   small boxes (see md.md#box-size). With no --lr-cutoff given, a
   small periodic box gets a cutoff that fits it. Otherwise lower
   --lr-cutoff and keep both terms in k-space (the periodic default),
   or use the ASE calculator.
-- --respa-lr (symplectic r-RESPA) does NOT work with NPT (MTK needs
-  the full virial every step), fixed atoms, or enhanced sampling, and
-  requires md_steps divisible by respa_lr. --verlet-skin works in nve,
-  nvt, nvt-langevin, and npt (CUDA flash kernels only).
+- --respa-lr (symplectic r-RESPA) does NOT work with MTK NPT (--npt-barostat
+  mtk needs the full virial every step), fixed atoms, or enhanced sampling,
+  and requires md_steps divisible by respa_lr; it DOES work in nve, nvt,
+  nvt-langevin, and npt with --npt-barostat mc. --verlet-skin works in nve,
+  nvt, nvt-langevin, and npt (CUDA flash kernels only; perpendicular cell
+  widths >= 3 * (rc + skin)).
+- --constraints and --npt-barostat mc on --engine standard, with
+  --flash-devices > 1, tilted cells, fixed atoms, or enhanced sampling;
+  --npt-barostat mc also refuses periodic frameworks/MOFs bonded to their
+  own periodic image.
+- --hydrogen-mass with unbonded H (H2, free H/H+), heavy atoms ending
+  below 1.0 amu, or enhanced sampling (do_enhanced_sampling).
 - A slab or wire (mixed pbc) in the CLI: usage error, exit 2.
 - NPT on a non-periodic structure (it needs a cell). Fully
   anisotropic NPT coupling is rejected; semi-isotropic is
@@ -158,8 +187,8 @@ LOG FILE
 - [Settings file reference](../usage/settings.md): every YAML key with its
   default
 - [Command line](../usage/cli.md): every flag, exit codes and the SLURM section
-- [Molecular dynamics](../usage/md.md): the two engines, restarts and the
-  box-size rule
+- [Molecular dynamics](../usage/md.md): the three engines, timestep choices,
+  restarts and the box-size and cell-shape rules
 - [Observables](observables.md): which names each interface accepts
 - [Long-range electrostatics](electrostatics.md#the-two-spellings): the two
   k-space arguments

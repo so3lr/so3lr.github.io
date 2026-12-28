@@ -11,12 +11,18 @@
 > asks for a C++ CPU engine on machines without a GPU.
 
 Key facts an agent is likely to get wrong, because they differ from other
-MD codes: pressure is in bar; timesteps are in femtoseconds and should be
-0.5 fs (there is no SHAKE/RATTLE); the command line uses P3M for
+MD codes: pressure is in bar; timesteps are in femtoseconds and default to
+0.5 fs for flexible MD (`1.5`–`2.0` fs with `--hydrogen-mass 3.024`, or
+`2.0`–`3.0` fs on flash/CPU with `--constraints h_bonds_water` and optional
+`--hydrogen-mass`); single-GPU flash runs periodic cells of any shape (while
+`--constraints`, `--npt-barostat mc`, `--flash-devices > 1`, enhanced sampling,
+`--engine cpu`, and MD or `opt` with `--engine standard` require an axis-aligned
+orthorhombic cell; `eval` and `tune-ewald` also take tilted cells on the
+neighbour-list engine); the command line uses P3M for
 electrostatics and PME for dispersion on periodic structures by default, with a 10 Å
 `lr_cutoff` (`none` turns k-space off; the original `so3lr` model keeps real
 space at 12 Å), while molecules in vacuum default to
-12 Å and must be raised to 100; on the neighbour-list engine, a periodic box
+12 Å and must be raised to 100; on the neighbour-list and CPU engines, a periodic box
 must be at least twice `lr_cutoff` on every side; the default model
 is the pinned `so3lr-tauri-m-2606`, while `so3lr-tauri-s`/`-m`/`-l` are aliases
 that move between releases; the current models emit `a0_ratios`, and only the
@@ -35,10 +41,10 @@ read it first.
 
 ## Running simulations
 
-- [Command line](https://so3lr.github.io/usage/cli.md): every command and flag, the long-range defaults, `so3lr resume`, exit codes, log file contents, SLURM and GPU environment variables.
+- [Command line](https://so3lr.github.io/usage/cli.md): every command and flag, the long-range defaults, `so3lr resume`, exit codes, log file contents, SLURM, `SO3LR_COMPILE_CACHE` and GPU environment variables.
 - [Guided setup and monitoring](https://so3lr.github.io/usage/terminal-ui.md): `so3lr start` (also `--input ... --print` without prompts), run folders and `run.sh`, the live display, run journals, `so3lr show` (`--json` for scripts).
 - [Settings file](https://so3lr.github.io/usage/settings.md): every YAML key with defaults. Features with no command-line flag are set only here.
-- [Molecular dynamics](https://so3lr.github.io/usage/md.md): ensembles, flexible-cell NPT, the box-size rule, trajectory files, restarts, frozen atoms, trajectory subsetting, stability monitoring.
+- [Molecular dynamics](https://so3lr.github.io/usage/md.md): ensembles, flexible-cell NPT, box-size and cell-shape rules, trajectory files, restarts, frozen atoms, trajectory subsetting, stability monitoring, hydrogen mass repartitioning (`--hydrogen-mass`) and SETTLE/RATTLE bond constraints with Monte Carlo NPT (`--constraints`, `--npt-barostat mc`).
 - [Speed](https://so3lr.github.io/usage/speed.md): fast GPU and CPU recipes, flash CUDA/Pallas kernels, kernel precision (`fast` for thermostatted MD, `strict` otherwise), exact Verlet skin (`--verlet-skin`), symplectic r-RESPA (`--respa-lr`), multi-GPU scaling (`--flash-devices`), and the C++ CPU engine (`--engine cpu` for Linux x86-64 and Apple Silicon).
 - [ASE calculator](https://so3lr.github.io/usage/ase.md): the Python interface, `So3lrCalculator`.
 - [Dataset evaluation](https://so3lr.github.io/usage/evaluation.md): `so3lr eval`, metrics and prediction output.

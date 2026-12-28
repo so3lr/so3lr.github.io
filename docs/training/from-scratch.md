@@ -23,11 +23,16 @@ need. The log is written to `<config>.log` unless you set `--log-file`.
     model:
       electrostatic_energy_bool: true
       dispersion_energy_bool: true
+      # dispersion_ref: null          # null ('vv' for v2, 'ts' for legacy) | 'vv' | 'ts'
       zbl_repulsion_bool: true       # already the default
       # cutoff_lr: 12.0              # Å; periodic data: required, at most neighbors_lr_cutoff
     ```
 
-    Periodic data also needs `model.cutoff_lr`; see
+    `model.dispersion_ref` selects the free-atom dispersion reference tables
+    (`'vv'` VV10 free-atom tables by default, `'ts'` Tkatchenko–Scheffler
+    tables when `legacy_so3lr_bool: true`, or set `'vv'` / `'ts'` explicitly to
+    decouple the reference tables from `legacy_so3lr_bool`). Periodic data also
+    needs `model.cutoff_lr`; see
     [K-space during training](#k-space-during-training).
 
 The default optimizer is Muon. Its `optimizer_args` are Muon-specific, so

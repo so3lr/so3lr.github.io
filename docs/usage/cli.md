@@ -13,7 +13,7 @@ molecular dynamics, evaluation, training and parameter tuning.
 | `so3lr opt` | Geometry optimization (FIRE) |
 | `so3lr nvt` | NVT molecular dynamics with the Nosé–Hoover chain thermostat |
 | `so3lr nvt-langevin` | NVT molecular dynamics with the Langevin thermostat |
-| `so3lr npt` | NPT molecular dynamics with the Nosé–Hoover chain thermostat and barostat |
+| `so3lr npt` | NPT molecular dynamics with the Nosé–Hoover chain thermostat and MTK or Monte Carlo barostat |
 | `so3lr nve` | NVE molecular dynamics |
 | `so3lr eval` | Model evaluation on a dataset |
 | `so3lr finetune` | Fine-tune a model on custom data |
@@ -119,8 +119,8 @@ the values recorded in the structure file (`charge`, `multiplicity` or `spin`,
 read as in `so3lr eval`) or describe an impossible electron count.
 
 For a molecule in vacuum, use `--lr-cutoff 100`; at 12 Å its electrostatics
-and dispersion are truncated. On the neighbour-list engine, a periodic box must
-be at least 2 × `lr_cutoff` across; flash takes smaller boxes (see
+and dispersion are truncated. On the neighbour-list and CPU engines, a periodic
+box must be at least 2 × `lr_cutoff` across; flash takes smaller boxes (see
 [Box size](md.md#box-size)).
 
 ### Long-range defaults
@@ -220,9 +220,12 @@ These options are shared by `nvt`, `nvt-langevin`, `npt` and `nve`.
 | `--force-conv` | `None` | Force convergence criterion (eV/Å) for the initial relaxation. |
 | `--restart-save` | `None` | Write a `.npz` checkpoint. |
 | `--restart-load` | `None` | Resume from an existing `.npz` checkpoint. |
+| `--hydrogen-mass` | `None` | Hydrogen mass repartitioning: mass of each H in amu (e.g. `3.024` or `4.032`), taken from its bonded heavy atom, for a 1.5–2.0 fs timestep without bond constraints (see [Choosing a timestep](md.md#choosing-a-timestep)). |
+| `--hydrogen-mass-scope` | `all` | With `--hydrogen-mass`: `all` (every H, water H included) or `solute` (water H keep 1.008 amu). |
+| `--constraints` | `none` | Holonomic bond constraints on the flash and CPU engines: `none`, `water` (rigid waters via analytical SETTLE), `h_bonds` (every X–H bond via RATTLE at SO3LR's thermal-average length), or `h_bonds_water` (both), for a 2–2.5 fs timestep (or 3 fs with `--hydrogen-mass`). |
 | `--observable` | none | Extra quantity to record at each save step, repeatable (see [Observables](../advanced/observables.md)). |
 
-Atom constraints, trajectory subsetting, flexible-cell NPT, the relaxation's FIRE budget and enhanced sampling have no MD flag; set
+Frozen atoms, trajectory subsetting, flexible-cell NPT, the relaxation's FIRE budget and enhanced sampling have no MD flag; set
 them in a [settings file](settings.md).
 
 ### Engine
@@ -238,7 +241,7 @@ See [Speed](speed.md#engines). `opt` and `eval` take these flags too
 | `--flash-devices` | `1` | Number of GPUs on one node to run flash on. |
 | `--flash-kernels` | `auto` | `auto`, `pallas` or `cuda`: flash's [CUDA kernels](speed.md#cuda-kernels) on an NVIDIA GPU of compute capability 8.0 or newer that holds the model's tiles, with `nvcc`; `auto` falls back to the Pallas kernels where they do not apply or fit. |
 | `--verlet-skin` | `None` | Exact CUDA Verlet neighbor-list skin in Å (MD only, e.g. `0.8`; see [Verlet skin and r-RESPA](speed.md#verlet-skin-and-r-respa)). |
-| `--respa-lr` | `1` | Symplectic r-RESPA interval for long-range and k-space forces on flash GPU (MD only, `nve`/`nvt`/`nvt-langevin`, e.g. `2`; requires `--md-steps` divisible by `--respa-lr`). |
+| `--respa-lr` | `1` | Symplectic r-RESPA interval for long-range and k-space forces on flash GPU (MD only, `nve`/`nvt`/`nvt-langevin`, and `npt` with `--npt-barostat mc`, e.g. `2`; requires `--md-steps` divisible by `--respa-lr`). |
 
 ### Thermostat — `nvt` and `npt`
 
@@ -255,6 +258,9 @@ See [Speed](speed.md#engines). `opt` and `eval` take these flags too
 |---|---|---|
 | `--pressure` | `1.0` | Pressure in bar. |
 | `--nhc-baro` | `1000.0` | Barostat damping multiplier, τ = `dt × nhc_baro`. |
+| `--npt-barostat` | `auto` | `mtk` (Nosé–Hoover MTK), `mc` (isotropic Monte Carlo volume moves scaling molecule centres of mass on the flash and CPU engines; the only barostat with `--constraints`), or `auto` (`mc` with `--constraints`, else `mtk`). |
+| `--mc-barostat-interval` | `25` | MD steps between Monte Carlo volume moves (`--npt-barostat mc`; adjusted, with a warning, when it does not fit `--md-steps` and `--respa-lr`). |
+| `--mc-energy-kernels` | `strict` | Flash kernels for the energies compared by Monte Carlo volume moves: `strict` (a second engine on strict kernels when MD steps run fast kernels) or `md` (the MD steps' kernels). |
 
 From the command line, the box couples isotropically (semi-isotropic is a
 [settings-file key](md.md#flexible-cell-npt)).
@@ -513,6 +519,7 @@ own.
 | `CUDA_VISIBLE_DEVICES` | GPUs visible to the process. |
 | `JAX_PLATFORMS=cpu` | Force CPU even when a GPU is available. |
 | `SO3LR_CUDA_CACHE` | Where flash's [CUDA kernels](speed.md#cuda-kernels) are built (default `~/.cache/so3lr/flash_cuda`). |
+| `SO3LR_COMPILE_CACHE` | Where MD runs and `so3lr opt` keep the programs JAX compiled, so later runs start faster (default `~/.cache/so3lr/xla`, or `$XDG_CACHE_HOME/so3lr/xla`; `1` selects the default directory). Each start trims SO3LR's own entries to 1 GiB, deleting those unused the longest first. Set a directory to move it, or `0`, `off`, `false` or `no` to turn it off. `JAX_COMPILATION_CACHE_DIR` and [`SO3LR_CPU_COMPILE_CACHE`](speed.md#cpu-environment-variables) take precedence: with either set, this cache is off. |
 | `SO3LR_NVCC`, `CUDA_HOME` | Locate `nvcc` for the CUDA kernels (`SO3LR_NVCC` is the path to `nvcc` itself); tried before the `PATH` and `/usr/local/cuda`. |
 | `SO3LR_FLASH_PRECISION` | `fast` or `strict`: flash's [kernel precision](speed.md#kernel-precision) for every command, in place of each command's default. `SO3LR_CUDA_PRECISION` and `SO3LR_PALLAS_PRECISION` set it for one kind of kernels. |
 | `SO3LR_CPU_THREADS`, `SO3LR_CXX`, ... | The [CPU engine](speed.md#cpu-environment-variables)'s threads, compiler and caches. |

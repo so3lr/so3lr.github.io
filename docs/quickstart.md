@@ -50,7 +50,7 @@ writes:
 - `geometry_nvt.log`: energies, temperature and timings;
 - `geometry_nvt_opt.xyz`: the relaxation run before MD.
 
-An isolated molecule or a periodic orthorhombic box on a recent NVIDIA GPU or
+An isolated molecule or a periodic cell of any shape on a recent NVIDIA GPU or
 an AMD MI355X runs on the fast **flash** engine, and anything else on the
 neighbour-list engine (see
 [Speed](usage/speed.md#when-flash-runs)). On the MI355X, flash needs
@@ -65,7 +65,9 @@ we suggest using `--lr-cutoff 100`.
 
 For maximum throughput, add `--verlet-skin 0.8 --respa-lr 2` on GPUs
 ([Verlet skin and r-RESPA](usage/speed.md#verlet-skin-and-r-respa)), or
-`--engine cpu` on CPUs ([CPU engine](usage/speed.md#cpu-engine)).
+`--engine cpu` on CPUs ([CPU engine](usage/speed.md#cpu-engine)). For 1.5–3 fs
+timesteps with hydrogen mass repartitioning or bond constraints, see
+[Choosing a timestep](usage/md.md#choosing-a-timestep).
 
 Geometry optimization and the other ensembles work the same way:
 

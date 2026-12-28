@@ -154,9 +154,9 @@ so3lr eval --datafile water_boxes.extxyz --targets energy,forces \
 
 With `--engine auto`, `eval` also falls back to the neighbour-list model when:
 
-- a structure has a box that is not periodic in all three directions or not
-  orthorhombic, or a box too small for its cutoffs or too large for flash's
-  cell grid;
+- a structure has a box that is not periodic in all three directions, a tilted
+  box with `--flash-devices > 1`, or a box whose widths are too small for its
+  cutoffs or too large for flash's cell grid;
 - a structure with no box is spread out too far for the cell grid that flash
   lays out around its atoms, for example a dimer with one monomer moved far
   away (see [Binding energies](../advanced/binding-energies.md#evaluating));

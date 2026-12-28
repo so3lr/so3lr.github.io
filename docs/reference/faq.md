@@ -53,8 +53,13 @@
 ## Running simulations
 
 ??? question "What timestep should I use?"
-    Use a timestep of `0.5` fs. SO3LR has no bond constraints, so do not use
-    the 2 fs timestep of a classical force field.
+    With standard atomic masses and flexible bonds, use `0.5` fs (`1.0` fs is
+    often suitable for thermostatted condensed-phase runs). For larger
+    timesteps, use `1.5`–`2.0` fs with hydrogen mass repartitioning
+    (`--hydrogen-mass 3.024`), or `2.0`–`2.5` fs (`3.0` fs combined with
+    `--hydrogen-mass 4.032 --hydrogen-mass-scope solute`) on the flash or CPU
+    engine with bond constraints (`--constraints h_bonds_water`). See
+    [Choosing a timestep](../usage/md.md#choosing-a-timestep).
 
 ??? question "My energy drifts."
     Try, in order, `dt = 0.25` fs, raising `--buffer-sr` / `--buffer-lr` above
@@ -146,9 +151,9 @@
     outputs are mutually exclusive, so run them as separate calculations.
 
 ??? failure "MD refuses my periodic box as too small"
-    The neighbour-list engine needs every box length to be at least twice
-    `lr_cutoff`. On a GPU, the flash engine runs smaller orthorhombic boxes
-    over their periodic images (`--engine auto` picks it). Without
+    The neighbour-list and CPU engines need every box length to be at least twice
+    `lr_cutoff`. On one GPU, the flash engine runs smaller periodic cells of any
+    shape over their periodic images (`--engine auto` picks it). Without
     `--lr-cutoff`, a small periodic box gets P3M electrostatics, PME dispersion, and a cutoff
     that fits it (with the original `so3lr` model it keeps 12 Å in real space).
     Otherwise, lower `--lr-cutoff` and keep k-space for both

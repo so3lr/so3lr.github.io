@@ -58,6 +58,7 @@ only its relative energies are meaningful.
 | `charge_embed_total_charge` | `None` | Charge seen only by the charge embedding; `None` follows the structure. |
 | `charge_equilibration_total_charge` | `None` | Charge that charge equilibration conserves to; `None` follows the structure. |
 | `neighbor_backend` | `"auto"` | Periodic neighbour list: `"auto"`, `"glp"` or `"exact"`. See [below](#small-and-skewed-cells). |
+| `matmul_precision` | `"highest"` | JAX float32 matmul precision: `"highest"` runs full IEEE float32 (matching the command line's neighbour-list engine); `"default"` allows TF32 on GPU, which is faster in `mixed` precision but rounds float32 periodic cell-position products by up to 0.03 Å. |
 
 `calculate_stress`, `calculate_hessian` and observable gradients are mutually
 exclusive.
@@ -98,11 +99,15 @@ wires) are rejected.
 ### Small and skewed cells
 
 The calculator accepts any cell shape, including cells shorter than twice the
-cutoff. With `neighbor_backend="auto"`, it lists every periodic image
-explicitly when a minimum-image list would be wrong (skewed or thin cells), and
-uses the faster minimum-image list otherwise. `"exact"` and `"glp"` force one or
-the other. On a GPU, [`FlashCalculator`](../reference/api.md#flashcalculator)
-also takes small orthorhombic cells, much faster.
+cutoff. With `neighbor_backend="auto"`, it uses the GPU `glp` cell list in
+orthorhombic boxes with every side above three cutoffs (where the cell list
+checks fewer pairs than all-pairs), `glp` all-pairs in orthorhombic boxes
+between two and three cutoffs (such as slabs) up to 10,000 atoms, and explicit
+periodic images (`"exact"`) whenever a minimum-image list would be wrong or
+overflow (skewed or thin cells, or sparse boxes whose cell table exceeds
+`int32`). `"exact"` and `"glp"` force one or the other. On a GPU,
+[`FlashCalculator`](../reference/api.md#flashcalculator) also takes small and
+skewed periodic cells, much faster.
 
 The explicit list is much faster with
 [matscipy](https://github.com/libAtoms/matscipy) installed:

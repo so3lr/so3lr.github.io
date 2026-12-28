@@ -280,6 +280,17 @@ energy function. See [Long-range electrostatics](electrostatics.md).
   aggressive for SO3LR. The CLI uses `dt_start=0.05`, `dt_max=0.1`, `n_min=2`.
 - **One dtype throughout.** Keep positions, masses and kT in the same
   precision, or the neighbour-list update inside a compiled loop can fail.
+- **GPU float32 precision.** `to_jax_md`, `So3lrPotential` and `So3lr` run
+  float32 matrix products in `"highest"` (full IEEE float32, including first and
+  second derivatives through `to_jax_md`) unless you explicitly configure
+  `jax_default_matmul_precision` or enter `jax.default_matmul_precision(...)`.
+- **Isotropic NPT in fractional coordinates.** `jax_md.simulate.npt_nose_hoover`
+  displaces positions by `R * (L_new / L_old - 1)`, assuming Cartesian
+  coordinates. When integrating fractional coordinates
+  (`fractional_coordinates=True`), use `npt_nose_hoover_fractional` from
+  `so3lr.cli.so3lr_md` (as `examples/npt_jaxmd.ipynb` and
+  `examples/production_run.ipynb` do) so positions are not scaled with the box
+  twice.
 
 ## Worked examples
 
